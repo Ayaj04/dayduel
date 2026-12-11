@@ -1,0 +1,41 @@
+export const colors = {
+  background: '#071920',
+  surface: '#102832',
+  surfaceHigh: '#19343D',
+  border: '#31505A',
+  primary: '#FF7955',
+  primaryLight: '#FFAC86',
+  success: '#48D9C5',
+  warning: '#F7C768',
+  danger: '#FF6C79',
+  text: '#FFF7EC',
+  textMuted: '#A7BBC0',
+  paper: '#FFF4E7',
+  paperRaised: '#FFFAF3',
+  paperBorder: '#E9DCCE',
+  ink: '#122731',
+  inkMuted: '#58646A',
+  study: '#FF7955',
+  exercise: '#13BBA7',
+  food: '#EF9461',
+  gaming: '#A78AE7',
+  extracurricular: '#E6A943',
+  health: '#27BDAE',
+  work: '#599FCA',
+  reading: '#E98764',
+  mindfulness: '#AE89D0',
+  sleep: '#789EBD',
+  creative: '#F08D76',
+  chores: '#DFAF5F',
+  social: '#E581A3',
+};
+export const font = {
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semibold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
+  display: 'serif',
+};
+export const sizes = { display: 40, h1: 28, h2: 20, body: 16, caption: 13 };
+export const radii = { card: 20, button: 14, pill: 999 };
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 };

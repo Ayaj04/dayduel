@@ -1,0 +1,82 @@
+import { supabase } from '../lib/supabase';
+import type { DareCategory } from '../types/db';
+export async function getPenalties(userId: string, signal?: AbortSignal) {
+  let query = supabase
+    .from('user_penalties')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+export async function getHiddenCardIds(userId: string) {
+  const { data, error } = await supabase
+    .from('hidden_penalty_cards')
+    .select('card_id')
+    .eq('user_id', userId);
+  if (error && (error.code === '42P01' || error.code === 'PGRST205')) return [];
+  if (error) throw error;
+  return data.map((row) => row.card_id);
+}
+export async function getCards(userId: string) {
+  const [cards, hiddenIds] = await Promise.all([
+    supabase.from('penalty_cards').select('*').order('created_at'),
+    getHiddenCardIds(userId),
+  ]);
+  if (cards.error) throw cards.error;
+  const hidden = new Set(hiddenIds);
+  return cards.data.filter((card) => !hidden.has(card.id));
+}
+export async function hideSystemCard(userId: string, cardId: string) {
+  const { error } = await supabase
+    .from('hidden_penalty_cards')
+    .insert({ user_id: userId, card_id: cardId });
+  if (error) throw error;
+}
+export async function restoreHiddenCards(userId: string) {
+  const { error } = await supabase.from('hidden_penalty_cards').delete().eq('user_id', userId);
+  if (error) throw error;
+}
+export async function completePenalty(id: string, userId: string) {
+  const { error } = await supabase
+    .from('user_penalties')
+    .update({ status: 'done', completed_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+export async function addCard(
+  userId: string,
+  title: string,
+  description: string,
+  category: DareCategory,
+) {
+  if (!title.trim() || title.length > 100)
+    throw new Error('Give your dare a title (up to 100 characters).');
+  const { error } = await supabase.from('penalty_cards').insert({
+    created_by: userId,
+    title: title.trim(),
+    description: description.trim() || null,
+    category,
+    is_system: false,
+  });
+  if (error) throw error;
+}
+export async function deleteCard(id: string, userId: string) {
+  const { error } = await supabase
+    .from('penalty_cards')
+    .delete()
+    .eq('id', id)
+    .eq('created_by', userId)
+    .eq('is_system', false);
+  if (error) throw error;
+}
+export async function givePartnerDare(sourceDate: string, cardId: string) {
+  const { error } = await supabase.rpc('give_partner_dare', {
+    p_source_date: sourceDate,
+    p_card_id: cardId,
+  });
+  if (error) throw error;
+}

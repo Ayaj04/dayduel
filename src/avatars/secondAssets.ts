@@ -1,0 +1,33 @@
+import type { SecondPose } from './second';
+
+// Metro needs static asset paths. Each PNG is isolated from the original transparent sheet.
+export const secondAssets: Record<SecondPose, number> = {
+  portrait: require('../../assets/avatars/second/portrait.png'),
+  fullFigure: require('../../assets/avatars/second/fullFigure.png'),
+  standing: require('../../assets/avatars/second/standing.png'),
+  waving: require('../../assets/avatars/second/waving.png'),
+  walking: require('../../assets/avatars/second/walking.png'),
+  laptop: require('../../assets/avatars/second/laptop.png'),
+  studying: require('../../assets/avatars/second/studying.png'),
+  coffee: require('../../assets/avatars/second/coffee.png'),
+  working: require('../../assets/avatars/second/working.png'),
+  gaming: require('../../assets/avatars/second/gaming.png'),
+  lounging: require('../../assets/avatars/second/lounging.png'),
+  sleeping: require('../../assets/avatars/second/sleeping.png'),
+  meal: require('../../assets/avatars/second/meal.png'),
+  dumbbell: require('../../assets/avatars/second/dumbbell.png'),
+  pushup: require('../../assets/avatars/second/pushup.png'),
+  running: require('../../assets/avatars/second/running.png'),
+  stretching: require('../../assets/avatars/second/stretching.png'),
+  meditation: require('../../assets/avatars/second/meditation.png'),
+  badminton: require('../../assets/avatars/second/badminton.png'),
+  cheering: require('../../assets/avatars/second/cheering.png'),
+  thumbsUp: require('../../assets/avatars/second/thumbsUp.png'),
+  heart: require('../../assets/avatars/second/heart.png'),
+  cool: require('../../assets/avatars/second/cool.png'),
+  thinking: require('../../assets/avatars/second/thinking.png'),
+  shocked: require('../../assets/avatars/second/shocked.png'),
+  facepalm: require('../../assets/avatars/second/facepalm.png'),
+  upset: require('../../assets/avatars/second/upset.png'),
+  laughing: require('../../assets/avatars/second/laughing.png'),
+};

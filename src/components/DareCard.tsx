@@ -1,0 +1,58 @@
+import { View } from 'react-native';
+import type { Penalty } from '../types/db';
+import { prettyDate, today } from '../lib/dates';
+import { colors } from '../theme/tokens';
+import { Button } from './Button';
+import { Card, T, layout } from './ui';
+import { Icon } from './Icon';
+import { CharacterSticker } from './CharacterSticker';
+import type { AvatarId } from '../avatars/catalog';
+export function DareCard({
+  penalty,
+  complete,
+  busy,
+  characterSelected,
+  avatar,
+}: {
+  penalty: Penalty;
+  complete: () => void;
+  busy: boolean;
+  characterSelected: boolean;
+  avatar?: AvatarId | null;
+}) {
+  const overdue = penalty.status === 'pending' && penalty.due_date < today();
+  return (
+    <Card style={overdue ? { borderColor: colors.danger } : undefined}>
+      <View style={layout.between}>
+        <T variant="caption" color={overdue ? colors.danger : colors.primaryLight}>
+          {penalty.status === 'done'
+            ? 'CHALLENGE COMPLETE'
+            : overdue
+              ? 'OVERDUE · YOUR MOVE'
+              : 'CHALLENGE ACCEPTED?'}
+        </T>
+        {characterSelected ? (
+          <CharacterSticker pose={penalty.status === 'done' ? 'excited' : 'surprised'} size={64} avatar={avatar} />
+        ) : (
+          <Icon
+            name={penalty.status === 'done' ? 'check' : 'dares'}
+            color={penalty.status === 'done' ? colors.success : colors.primaryLight}
+          />
+        )}
+      </View>
+      <T variant="h2">{penalty.title}</T>
+      {penalty.description ? <T color={colors.textMuted}>{penalty.description}</T> : null}
+      {penalty.assigned_by ? (
+        <T variant="caption" color={colors.primaryLight}>
+          Chosen by your partner
+        </T>
+      ) : null}
+      <T variant="caption" color={overdue ? colors.danger : colors.textMuted}>
+        For {prettyDate(penalty.source_date)} · Due {prettyDate(penalty.due_date)}
+      </T>
+      {penalty.status === 'pending' ? (
+        <Button label="Mark done" icon="check" onPress={complete} loading={busy} />
+      ) : null}
+    </Card>
+  );
+}
