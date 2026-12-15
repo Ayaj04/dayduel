@@ -1,18 +1,32 @@
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PropsWithChildren } from 'react';
 import { T } from './ui';
 import { Button } from './Button';
 import { colors } from '../theme/tokens';
+import { KeyboardAwareScrollView } from './KeyboardAwareScrollView';
 export function Sheet({
   visible,
   title,
   onClose,
   children,
 }: PropsWithChildren<{ visible: boolean; title: string; onClose: () => void }>) {
+  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={() => {
+        if (Keyboard.isVisible()) Keyboard.dismiss();
+        else onClose();
+      }}
+    >
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'android' ? insets.top : 0}
+      >
         <Pressable
           accessibilityLabel="Dismiss dialog"
           style={StyleSheet.absoluteFill}
@@ -26,14 +40,14 @@ export function Sheet({
             </T>
             <Button label="Close" variant="ghost" onPress={onClose} />
           </View>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
+          <KeyboardAwareScrollView
+            style={styles.scroll}
             contentContainerStyle={{ gap: 20, paddingBottom: 24 }}
           >
             {children}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -47,10 +61,12 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 24,
     maxHeight: '85%',
+    flexShrink: 1,
     width: '100%',
     maxWidth: 620,
     alignSelf: 'center',
   },
+  scroll: { flexShrink: 1 },
   handle: {
     width: 40,
     height: 4,

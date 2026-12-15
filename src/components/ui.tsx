@@ -1,9 +1,8 @@
+import { useRef, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +17,7 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import { colors, font } from '../theme/tokens';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
+import { KeyboardAwareScrollView, useRevealFocusedInput } from './KeyboardAwareScrollView';
 export function T({
   variant = 'body',
   color,
@@ -38,8 +38,7 @@ export function Screen({
   scroll = true,
 }: PropsWithChildren<{ refresh?: () => void; refreshing?: boolean; scroll?: boolean }>) {
   const content = scroll ? (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAwareScrollView
       contentContainerStyle={styles.content}
       refreshControl={
         refresh ? (
@@ -53,7 +52,7 @@ export function Screen({
       }
     >
       {children}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   ) : (
     <View style={[styles.content, { flex: 1 }]}>{children}</View>
   );
@@ -61,7 +60,7 @@ export function Screen({
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         {content}
       </KeyboardAvoidingView>
@@ -116,17 +115,28 @@ export function Field({
   style,
   ...props
 }: TextInputProps & { label: string; error?: string }) {
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const reveal = useRevealFocusedInput();
   return (
     <View style={{ gap: 8 }}>
       <T variant="label">{label}</T>
       <TextInput
+        ref={input}
         accessibilityLabel={label}
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.primaryLight}
         {...props}
+        onFocus={(event) => {
+          props.onFocus?.(event);
+          if (input.current) reveal?.focus(input.current);
+        }}
+        onBlur={(event) => {
+          props.onBlur?.(event);
+          if (input.current) reveal?.blur(input.current);
+        }}
         style={[
           styles.input,
-          props.multiline ? { minHeight: 100, textAlignVertical: 'top' } : undefined,
+          props.multiline ? styles.multilineInput : undefined,
           error ? { borderColor: colors.danger } : undefined,
           style,
         ]}
@@ -247,5 +257,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.surface,
   },
+  multilineInput: { minHeight: 100, maxHeight: 180, textAlignVertical: 'top' },
   state: { paddingVertical: 32, paddingHorizontal: 20, gap: 16, alignItems: 'center' },
 });

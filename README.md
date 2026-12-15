@@ -72,6 +72,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\dayduel\scripts\build
 ```
 
 Follow [Local Android build and installation](docs/LOCAL_ANDROID_BUILD.md) for the exact toolchain, verification-only mode, and installation steps. The release APK runs without Metro or Expo Go. Both phones must use the same Supabase project.
+
+The 1.0.2 keyboard layout update and its required physical Android checks are documented in [Android keyboard layout update](docs/KEYBOARD_LAYOUT.md).
 ## What is implemented
 
 - Email/password sign-in and sign-up, persisted session, four-step onboarding, unique username feedback, and atomic creation of the profile and four default goals.
