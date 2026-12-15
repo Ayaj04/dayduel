@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAuthLink } from '../src/lib/authLinks.ts';
+import { nativeAuthRedirectUrl, parseAuthLink } from '../src/lib/authLinks.ts';
+
+test('installed Android links use the registered scheme and exact Supabase redirects', () => {
+  assert.equal(nativeAuthRedirectUrl('reset-password'), 'dayduel://reset-password');
+  assert.equal(nativeAuthRedirectUrl('auth/callback'), 'dayduel://auth/callback');
+});
 
 test('email confirmation accepts web and installed-app callback links', () => {
   for (const base of ['https://dayduel.example/auth/callback', 'dayduel://auth/callback']) {
@@ -69,6 +74,18 @@ test('missing or incomplete credentials fail without treating an existing sessio
     assert.throws(
       () => parseAuthLink(`https://dayduel.example/reset-password${suffix}`, 'reset-password'),
       /Open the link from your email/,
+    );
+  }
+});
+
+test('implicit sessions without recovery type cannot authorize a password reset', () => {
+  for (const suffix of [
+    '#access_token=a&refresh_token=b',
+    '#access_token=a&refresh_token=b&type=signup',
+  ]) {
+    assert.throws(
+      () => parseAuthLink(`dayduel://reset-password${suffix}`, 'reset-password'),
+      /password reset link|correct confirmation or password reset link/,
     );
   }
 });

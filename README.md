@@ -41,14 +41,14 @@ The web build is a development preview of the Android UI. Secure PIN storage, fi
    ```
 
 7. Restart Expo after changing `.env`. The file is ignored by Git. Public variables are bundled into the app; database access is enforced by RLS, not by hiding these values.
-8. In **Authentication → URL Configuration**, set **Site URL** to your deployed web origin (or `http://localhost:8081` for local development). Add these exact **Redirect URLs**:
+8. For the standalone Android release, set **Authentication → URL Configuration → Site URL** to `dayduel://auth/callback`. Add these exact **Redirect URLs** (and the web URLs only if using the web preview):
 
    - `http://localhost:8081/auth/callback`
    - `http://localhost:8081/reset-password`
    - `dayduel://auth/callback`
    - `dayduel://reset-password`
 
-   Add both paths on your deployed web origin or alternate local port too. Expo Go uses its own `exp://…/--/` prefix; use the installed development build for stable native email links. The app handles confirmation and recovery links without depending on a profile being loaded, and removes consumed tokens from web history. Both implicit token links and PKCE code callbacks are supported. See [Supabase redirect URL guidance](https://supabase.com/docs/guides/auth/redirect-urls).
+   Add both paths on your deployed web origin or alternate local port too. Expo Go uses its own `exp://…/--/` prefix; use the installed development build for stable native email links. The app handles confirmation and recovery links without depending on a profile being loaded, and removes consumed tokens from web history. Both implicit token links and PKCE code callbacks are supported. The recovery email template must preserve `{{ .ConfirmationURL }}`; see [production password recovery setup](docs/PASSWORD_RECOVERY.md) and [Supabase redirect URL guidance](https://supabase.com/docs/guides/auth/redirect-urls).
 9. Create one account on each phone, complete onboarding, and pair via **Settings → Pairing & invitations**. Both players separately choose whether to turn on **Share progress with partner**.
 
 The SQL enables Realtime on `daily_summaries`, `user_penalties`, `partnerships`, and `profiles`. If it was already enabled in an existing project, do not rerun migration 001 blindly. These migrations target a **new, empty project**.

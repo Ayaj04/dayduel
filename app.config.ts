@@ -4,14 +4,14 @@ import { APP_NAME } from './src/config.ts';
 const config: ExpoConfig = {
   name: APP_NAME,
   slug: 'dayduel',
-  version: '1.0.0',
+  version: '1.0.1',
   scheme: 'dayduel',
   orientation: 'portrait',
   userInterfaceStyle: 'dark',
   icon: './assets/icon.png',
   android: {
     package: 'com.dayduel.app',
-    versionCode: 1,
+    versionCode: 2,
     adaptiveIcon: { foregroundImage: './assets/icon.png', backgroundColor: '#071920' },
   },
   web: { bundler: 'metro', output: 'single' },

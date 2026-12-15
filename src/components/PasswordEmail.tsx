@@ -17,7 +17,10 @@ export function PasswordEmail({ initialEmail = '' }: { initialEmail?: string }) 
         <Field
           label="Account email"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(value) => {
+            setEmail(value);
+            setSent(false);
+          }}
           keyboardType="email-address"
           autoCapitalize="none"
         />
@@ -26,13 +29,19 @@ export function PasswordEmail({ initialEmail = '' }: { initialEmail?: string }) 
           loading={action.busy}
           onPress={() => {
             void action.run(async () => {
+              setSent(false);
               const { error } = await supabase.auth.resetPasswordForEmail(
                 emailSchema.parse(email),
                 {
                   redirectTo: authRedirectUrl('reset-password'),
                 },
               );
-              if (error) throw error;
+              if (error) {
+                if (error.status === 429) throw new Error('Too many requests. Try again later.');
+                if (error.name === 'AuthRetryableFetchError' || error.status === 0)
+                  throw new Error('Could not connect. Check your connection and try again.');
+                throw new Error('Could not send a reset email. Please try again.');
+              }
               setSent(true);
             });
           }}
