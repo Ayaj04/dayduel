@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useUserId } from '../src/hooks/useSession';
 import { useAction } from '../src/hooks/useAction';
-import { recoveryQuestions } from '../src/lib/pin';
+import { recoveryQuestions } from '../src/lib/recoveryQuestions';
 import {
   partnerSpacePinQuestion,
   setupPartnerSpacePin,
@@ -46,7 +46,7 @@ export default function PartnerSpacePin() {
     <Screen>
       <Heading
         title={storedQuestion ? 'Change Partner Space PIN' : 'Set Partner Space PIN'}
-        subtitle="This six-digit PIN is separate from your four-digit Partner View PIN."
+        subtitle="Use this six-digit PIN to turn Partner Space back on."
         back
       />
       {loading ? (

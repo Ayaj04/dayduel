@@ -7,6 +7,7 @@ import { getHolidays } from '../api/holidays';
 import { keys, invalidateOwn } from '../lib/query';
 import { today } from '../lib/dates';
 import { useUserId } from './useSession';
+import { useProfile } from './useProfile';
 import { toast } from '../components/Toast';
 export function useActivities() {
   const id = useUserId();
@@ -35,7 +36,13 @@ export function usePenalties() {
 }
 export function useCards() {
   const id = useUserId();
-  return useQuery({ queryKey: keys.cards(id), queryFn: () => getCards(id), enabled: !!id });
+  const profile = useProfile().data;
+  const includePartner = profile?.partner_space_enabled ?? false;
+  return useQuery({
+    queryKey: [...keys.cards(id), includePartner],
+    queryFn: () => getCards(id, includePartner),
+    enabled: !!id && !!profile,
+  });
 }
 export function useHolidays() {
   const id = useUserId();

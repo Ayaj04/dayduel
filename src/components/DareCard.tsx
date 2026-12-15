@@ -10,15 +10,19 @@ import type { AvatarId } from '../avatars/catalog';
 export function DareCard({
   penalty,
   complete,
+  remove,
   busy,
   characterSelected,
   avatar,
+  showPartnerAttribution,
 }: {
   penalty: Penalty;
   complete: () => void;
+  remove: () => void;
   busy: boolean;
   characterSelected: boolean;
   avatar?: AvatarId | null;
+  showPartnerAttribution: boolean;
 }) {
   const overdue = penalty.status === 'pending' && penalty.due_date < today();
   return (
@@ -42,7 +46,7 @@ export function DareCard({
       </View>
       <T variant="h2">{penalty.title}</T>
       {penalty.description ? <T color={colors.textMuted}>{penalty.description}</T> : null}
-      {penalty.assigned_by ? (
+      {showPartnerAttribution && penalty.assigned_by ? (
         <T variant="caption" color={colors.primaryLight}>
           Chosen by your partner
         </T>
@@ -53,6 +57,7 @@ export function DareCard({
       {penalty.status === 'pending' ? (
         <Button label="Mark done" icon="check" onPress={complete} loading={busy} />
       ) : null}
+      <Button label="Delete dare" variant="danger" onPress={remove} disabled={busy} />
     </Card>
   );
 }

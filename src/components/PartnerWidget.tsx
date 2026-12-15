@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import { usePartnerState } from '../hooks/usePartnerState';
 import { useTodaySummary } from '../hooks/useTodaySummary';
-import { useLockStore } from '../store/lockStore';
 import { today } from '../lib/dates';
 import { Card, T, Loading, ErrorState, layout } from './ui';
 import { Button } from './Button';
@@ -11,8 +10,8 @@ import { ProfilePortrait } from './ProfilePortrait';
 import { colors } from '../theme/tokens';
 export function PartnerWidget() {
   const partner = usePartnerState(),
-    configured = useLockStore((s) => s.configured),
     { summary } = useTodaySummary();
+  if (partner.state === 'disabled') return null;
   if (partner.state === 'loading' || partner.loading) return <Loading label="Checking your duo…" />;
   if (partner.error) return <ErrorState retry={partner.retry} />;
   if (partner.state === 'visible') {
@@ -71,12 +70,10 @@ export function PartnerWidget() {
             path: '/partner/pair' as const,
           }
         : {
-            title: 'Partner view is locked',
-            text: configured
-              ? 'Unlock to see your partner’s progress.'
-              : 'Set a PIN to view shared progress on this device.',
-            button: configured ? 'Unlock' : 'Set PIN',
-            path: configured ? ('/partner/unlock' as const) : ('/partner/pin-setup' as const),
+            title: 'Partner progress is not shared',
+            text: 'Your partner has not shared their progress yet.',
+            button: null,
+            path: null,
           };
   return (
     <Card style={{ padding: 18, borderColor: colors.success }}>
@@ -84,7 +81,7 @@ export function PartnerWidget() {
         BETTER TOGETHER
       </T>
       <View style={layout.row}>
-        <Icon name={partner.state === 'locked' ? 'lock' : 'duel'} color={colors.primaryLight} />
+        <Icon name="duel" color={colors.primaryLight} />
         <View style={{ flex: 1, gap: 4 }}>
           <T variant="label">{content.title}</T>
           <T variant="caption" color={colors.textMuted}>

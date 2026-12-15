@@ -5,7 +5,6 @@ import { closeDay, recomputeDay } from '../api/summaries';
 import { getProfile } from '../api/profiles';
 import { invalidateOwn } from '../lib/query';
 import { toast } from '../components/Toast';
-import { useLockStore } from '../store/lockStore';
 const running = new Map<string, Promise<void>>();
 export async function syncDays(userId: string) {
   if (running.has(userId)) return running.get(userId);
@@ -37,7 +36,6 @@ export function useDayCloser(userId: string) {
     sync();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') sync();
-      else useLockStore.getState().lock();
     });
     // Also close yesterday if the app stays open across midnight.
     let previous = today();

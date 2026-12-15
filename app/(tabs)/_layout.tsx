@@ -11,7 +11,7 @@ const tabs: { name: string; title: string; icon: IconName }[] = [
   { name: 'settings', title: 'Settings', icon: 'settings' },
 ];
 export default function TabLayout() {
-  const partnerEnabled = useProfile().data?.partner_space_enabled ?? true;
+  const partnerEnabled = useProfile().data?.partner_space_enabled ?? false;
   return (
     <Tabs
       screenOptions={{

@@ -13,7 +13,6 @@ export const keys = {
   penalties: (id: string) => ['penalties', id] as const,
   partnership: (id: string) => ['partnership', id] as const,
   cards: (id: string) => ['cards', id] as const,
-  hiddenCards: (id: string) => ['hidden-cards', id] as const,
   holidays: (id: string) => ['holidays', id] as const,
   partner: (id: string) => ['partner', id] as const,
 };

@@ -1,11 +1,12 @@
 import { supabase } from '../lib/supabase';
-export async function getPartnership(userId: string) {
-  const { data, error } = await supabase
+export async function getPartnership(userId: string, signal?: AbortSignal) {
+  let query = supabase
     .from('partnerships')
     .select('*')
     .or(`requester_id.eq.${userId},partner_id.eq.${userId}`)
-    .in('status', ['pending', 'active'])
-    .maybeSingle();
+    .in('status', ['pending', 'active']);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
   if (error) throw error;
   return data;
 }

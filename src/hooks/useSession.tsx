@@ -10,7 +10,6 @@ import type { Session } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { supabase, isConfigured } from '../lib/supabase';
 import { queryClient } from '../lib/query';
-import { useLockStore } from '../store/lockStore';
 import { useTimerStore } from '../store/timerStore';
 import { cancelReminders } from '../lib/notifications';
 type AuthState = { session: Session | null; loading: boolean; error: string | null };
@@ -43,7 +42,6 @@ export function SessionProvider({ children }: PropsWithChildren) {
         // Clear account-owned state on sign-out AND direct account changes.
         void queryClient.cancelQueries();
         queryClient.clear();
-        useLockStore.getState().reset();
         useTimerStore.getState().clear();
         void cancelReminders().catch(() => {});
       }

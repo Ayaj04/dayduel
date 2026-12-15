@@ -20,14 +20,14 @@ npm ci
 npm run web
 ```
 
-The web build is a development preview of the Android UI. Secure PIN storage, fingerprint unlock, notification scheduling, and the native time picker require Android. It does not replace the Android app.
+The web build is a development preview of the Android UI. Notification scheduling and the native time picker require Android. It does not replace the Android app.
 
 ## Supabase setup
 
 1. Open [Supabase Dashboard](https://supabase.com/dashboard) → **New project**. Select your organization, choose a project name and database password, select a nearby region, and create the project.
 2. Open **Authentication → Sign In / Providers → Email**. Enable email/password. Email confirmation is supported and can stay enabled: signup displays a check-email screen with a resend action, and the confirmation link finishes sign-in. See [Supabase’s email configuration](https://supabase.com/docs/guides/auth/general-configuration).
 3. Open **SQL Editor → New query**. Paste and run [001_blueprint.sql](supabase/migrations/001_blueprint.sql) once. This is the original SQL from the supplied document.
-4. Run [002_integrity.sql](supabase/migrations/002_integrity.sql), [003_api_grants.sql](supabase/migrations/003_api_grants.sql), [004_holidays_partner_space.sql](supabase/migrations/004_holidays_partner_space.sql), [005_partner_space_pin.sql](supabase/migrations/005_partner_space_pin.sql), [006_goals_dares.sql](supabase/migrations/006_goals_dares.sql), [007_profile_sharing_dares.sql](supabase/migrations/007_profile_sharing_dares.sql), then [008_profile_photos.sql](supabase/migrations/008_profile_photos.sql), in that order. Migrations 001–006 are already applied to the connected project; do not rerun them there.
+4. Run [002_integrity.sql](supabase/migrations/002_integrity.sql), [003_api_grants.sql](supabase/migrations/003_api_grants.sql), [004_holidays_partner_space.sql](supabase/migrations/004_holidays_partner_space.sql), [005_partner_space_pin.sql](supabase/migrations/005_partner_space_pin.sql), [006_goals_dares.sql](supabase/migrations/006_goals_dares.sql), [007_profile_sharing_dares.sql](supabase/migrations/007_profile_sharing_dares.sql), [008_profile_photos.sql](supabase/migrations/008_profile_photos.sql), then [009_dare_hard_delete.sql](supabase/migrations/009_dare_hard_delete.sql), in that order. Migrations 001–008 are already applied to the connected project; do not rerun them there. Migration 009 requires review before applying live.
 5. Open **Project Settings → API** (or **Connect → App Frameworks**) for the project URL, then **Project Settings → API Keys** for a **publishable** key. Existing `EXPO_PUBLIC_SUPABASE_ANON_KEY` values remain supported. **Never use the service_role or secret key in this app.**
 6. Copy the example locally and fill in the two values:
 
@@ -49,7 +49,7 @@ The web build is a development preview of the Android UI. Secure PIN storage, fi
    - `dayduel://reset-password`
 
    Add both paths on your deployed web origin or alternate local port too. Expo Go uses its own `exp://…/--/` prefix; use the installed development build for stable native email links. The app handles confirmation and recovery links without depending on a profile being loaded, and removes consumed tokens from web history. Both implicit token links and PKCE code callbacks are supported. The recovery email template must preserve `{{ .ConfirmationURL }}`; see [production password recovery setup](docs/PASSWORD_RECOVERY.md) and [Supabase redirect URL guidance](https://supabase.com/docs/guides/auth/redirect-urls).
-9. Create one account on each phone, complete onboarding, and pair via **Settings → Pairing & invitations**. Both players separately choose whether to turn on **Share progress with partner**.
+9. Create one account on each phone, complete onboarding, turn on Partner Space using its six-digit PIN, and pair via **Settings → Pairing & invitations**. Progress is shared automatically with the active partner.
 
 The SQL enables Realtime on `daily_summaries`, `user_penalties`, `partnerships`, and `profiles`. If it was already enabled in an existing project, do not rerun migration 001 blindly. These migrations target a **new, empty project**.
 
@@ -81,13 +81,13 @@ Follow [Local Android build and installation](docs/LOCAL_ANDROID_BUILD.md) for t
 - Meal names can be added to food entries and appear in the goal’s log history. Eight additional goal categories are available: Health, Work, Reading, Mindfulness, Sleep, Creative, Chores, and Social.
 - Each time-based goal may have its target or tracking unit changed twice per calendar month. Its initial creation is free. The database enforces this limit using the profile timezone, starting with migration 006.
 - Foreground/startup day closing in order, midnight rollover while open, immutable closed summaries, streaks, a calendar, lifetime history, eight weekly bars, and study-hour totals.
-- Pending/completed dares, overdue styling, one-time reveal animation, shared system/custom card pool, owner-only custom-card deletion, and per-user removal/restoration of predefined cards. Removed cards are excluded from future automatic assignments; already assigned dares keep their saved details.
+- Pending/completed dares, overdue styling, one-time reveal animation, shared system/custom card pool, permanent deletion of owned assigned dares and custom cards, and per-user removal of predefined cards. Removed predefined cards are excluded from future automatic assignments; already assigned dares keep their saved details.
 - The Dares screen has a prominent Create dare button and deletion for your own cards. In the Duel screen, a partner can replace one pending automatic dare with a chosen card after a shared, closed missed day; the partner cannot add a second dare for that day.
 - Up to three scheduled holidays per month, declared at least one day early. Holidays pause goals, points, and dares while preserving the streak.
 - Email password reset from sign-in or Settings. The email link opens a new-password screen.
 - Invite creation/copy/redemption, partnership ending, automatic sharing with an active partner, weekly comparison, day bars, stats, and four completed-week result chips.
 - A Partner Space switch in Settings hides partner controls and content on that device when off. Turning it back on requires a separate six-digit PIN verified by Supabase. First setup requires the account password; changing this PIN requires its predefined recovery question and answer. Five wrong PIN attempts temporarily lock entry.
-- A separate four-digit Partner View PIN in SecureStore protects shared progress on this device. Changing or disabling an existing View PIN requires its recovery answer. Existing View PINs must first enroll a recovery question using the current PIN. Fingerprint opt-in, background relocking, query cancellation, and partner-cache removal are included.
+- Ordinary shared partner scores and charts are visible while Partner Space is on and the active partner permits sharing. The separate four-digit Partner View PIN has been retired.
 - One persisted timer, elapsed time from timestamps, stop/edit/save, timer-source logs, and sub-minute discard.
 - Local morning/evening reminders with permission handling, Android notification channel, per-reminder switches and time picker, serialized cancellation/rescheduling, and cancellation on sign-out.
 - Error/loading/empty states, pull-to-refresh, accessible control labels, haptics, and reduced-motion-aware animations.
@@ -99,9 +99,9 @@ Follow [Local Android build and installation](docs/LOCAL_ANDROID_BUILD.md) for t
 - **Migration corrections:** migration 002 adds account-serialized goal-budget enforcement, today-only log writes/deletes, archive-only activities, and invite serialization/collision retry. Onboarding is one transaction and starts `last_closed_date` at yesterday, avoiding dares for days before signup. These fixes preserve the original migration and the stated game rules.
 - **Dates:** the client uses device-local `yyyy-MM-dd` strings, as locked in the blueprint. The server uses the profile timezone. Onboarding stores the device timezone; keep that device timezone aligned when travelling. There is no cron or offline write queue.
 - **Holidays:** scheduling and the three-per-calendar-month limit are enforced in the database. A holiday cannot be added or cancelled after it starts. Its closed summary is marked `holiday`, awards zero points, and is skipped during streak calculation. The user must open the app to close elapsed days; there is no background scheduler.
-- **PIN privacy:** an active partnership and an unlocked device PIN are required for the app to fetch partner summaries and dares. Removing a PIN hides partner progress until a new one is set. Raw logs, notes and goals are never fetched for the partner. RLS remains the account-level boundary.
-- **Partner Space PIN:** its password hashes and failed-attempt counters live in a private database schema. Authenticated clients cannot read them or turn Partner Space on with a direct profile update. The six-digit PIN unlocks the Space setting across devices; it is separate from the device-local four-digit Partner View PIN. Keep the recovery answer, since changing the Space PIN requires it.
-- PIN keys and seen-dare IDs are scoped to the signed-in account. Timers persist their owner and a stopped timestamp so a stopped-but-unsaved session survives reopening. Signing out discards the device timer.
+- **Partner privacy:** an active partnership, Partner Space enabled, and server-side sharing permission are required for partner summaries and dares. The device PIN does not gate ordinary statistics. Raw logs, notes and goals are never fetched for the partner. RLS remains the account-level boundary.
+- **Partner Space PIN:** its password hashes and failed-attempt counters live in a private database schema. Authenticated clients cannot read them or turn Partner Space on with a direct profile update. The six-digit PIN enables the Space setting across devices. Keep the recovery answer, since changing the PIN requires it.
+- Seen-dare IDs are scoped to the signed-in account. Timers persist their owner and a stopped timestamp so a stopped-but-unsaved session survives reopening. Signing out discards the device timer.
 - The product remains a friendly two-person app. There is no anti-cheat system or group competition. Keep the signup link private; the supplied Supabase auth schema does not impose a global two-account signup cap.
 - `APP_NAME` is defined in `src/config.ts`; `app.config.ts` imports it. This dynamic Expo config replaces a static `app.json` to keep the name in one place.
 - Extra dependencies are development tools (`typescript`, types, Prettier, Playwright, PGlite), Expo Router/native prerequisites, and `react-dom`/`react-native-web` for local browser verification. No UI kit or alternate app framework was added.
@@ -122,7 +122,7 @@ npx expo-doctor
 npm run export:android
 ```
 
-The test suite includes pure scoring/date checks and real SQL/RLS integration checks in PGlite (Postgres compiled to WASM). The latter stubs Supabase’s `auth.uid()`/roles and runs all eight migrations with their actual API grants. It verifies onboarding, points, holidays, Partner Space PIN enforcement and lockout, time-goal change limits, partner dare replacement, day close idempotency, dare snapshots, invite rules, mandatory sharing, private profile photos, removed dare cards, raw-log isolation, and anonymous/destructive access denial. It is not a replacement for a live two-device Supabase/Realtime test.
+The test suite includes pure scoring/date checks and real SQL/RLS integration checks in PGlite (Postgres compiled to WASM). The latter stubs Supabase’s `auth.uid()`/roles and runs all nine migrations with their actual API grants. It verifies onboarding, points, holidays, Partner Space PIN enforcement and lockout, time-goal change limits, partner dare replacement, day close idempotency, dare snapshots and owner-only hard deletion, invite rules, mandatory sharing, private profile photos, removed dare cards, raw-log isolation, and anonymous/destructive access denial. It is not a replacement for a live two-device Supabase/Realtime test.
 
 Verified on 7 December 2026: strict typecheck passed; all 20 unit/database tests passed; Expo dependency versions matched SDK 58; Android/Hermes production export passed. Expo Doctor passed 19 of 20 checks, with only the Git-repository check described below remaining. Playwright with installed Chrome verified sign-in, sign-up validation, four-step onboarding, quick/custom logs and deletion, history breakdown, dare completion/custom cards, invite creation/redemption, locked partner queries, goal creation and boolean toggling, timer persistence after reload, sub-minute discard, edited timer saves, sign-out, and the unconfigured setup screen. The final browser run reported no console errors or unexpected API calls.
 
@@ -136,15 +136,15 @@ Existing project advisories remain outside these client Auth changes: [leaked-pa
 
 ## End-to-end checklist for both phones
 
-Feature follow-up (8 December 2026): migrations 004–006 are applied to the connected Supabase project. Migrations 007–008 are ready locally and still need to be applied to the connected project. The Supabase connector is working at the latest Auth audit. Real email delivery, profile photo selection on Android, the Android deep link, and the new signed-in screens still require a device test.
+Database review (15 December 2026): migrations 001–008 are applied to the connected Supabase project. Migration 009 is prepared and tested locally but has not been applied live. Real email delivery, profile photo selection on Android, the Android deep link, and the new signed-in screens still require a device test.
 
-The signed local APK has been built and installed on one phone. Configure Auth email redirects and production email delivery, then execute the two-phone checklist below. PIN/biometric behavior, reminder delivery, app-kill timer recovery, and live partner Realtime still require Android verification.
+The signed local APK has been built and installed on one phone. Configure Auth email redirects and production email delivery, then execute the two-phone checklist below. The six-digit Partner Space PIN, reminder delivery, app-kill timer recovery, and live partner Realtime still require Android verification.
 
 1. Sign up A and B, finish onboarding, kill/reopen each app, and verify the session persists.
 2. On A create an invite. On B redeem it. Verify a second active partnership is rejected.
-3. Pair A and B, then set/unlock a Partner View PIN on B. Verify B can see A’s summary automatically but no raw entries or notes.
+3. Pair A and B. Verify B can see A’s summary without a PIN prompt, but no raw entries or notes.
 4. Add 60 study minutes on A. On an otherwise empty day, expect 18 points. Verify B sees the updated score after Realtime invalidation.
-5. Background B and reopen. Partner values must be hidden. Check five incorrect PIN attempts trigger a 30-second cooldown and fingerprint works only when enabled. Enroll a recovery question using an existing PIN, then verify changing or disabling the PIN requires its answer.
+5. Background B and reopen. Authorized partner values should remain visible without a PIN prompt. For the six-digit Partner Space setting, check five incorrect attempts trigger a 30-second cooldown and changing the PIN requires its recovery answer.
 6. Reach study 240, exercise 45, food 3, and gaming ≤60: expect 100 points. Add enough gaming to exceed 60: expect 70. Delete the excess entry: expect 100 again.
 7. Add/edit/archive a goal, test the 80-point budget, and toggle a yes/no goal on and off.
 8. Leave a day unfinished. Reopen the next day (or use the development-only **Close yesterday now** control). Expect one dare, due two days after assignment. Closing again must not add another. Mark it done and verify the Done tab.
@@ -155,9 +155,9 @@ The signed local APK has been built and installed on one phone. Configure Auth e
 13. Schedule three holidays in a future month; confirm a fourth and a same-day holiday are rejected. On the holiday, goals and scoring pause. Close the day and confirm the streak continues and no dare is assigned.
 14. Set a six-digit Partner Space PIN using the account password and a recovery question. Turn the Space off, confirm partner controls disappear, then verify a wrong PIN cannot turn it on. Turn it on with the correct PIN. Change that PIN using the recovery answer and confirm the old PIN fails. Request a password reset email, open its link on the same device, and set a new password.
 15. Add a named meal, check its name in the food log, and create goals in the new categories. Change one time goal twice in the same month and verify a third change is blocked; changing another goal should still work.
-16. On A, miss and close a day. On B, unlock partner view, open Duel for that week, and replace the pending automatic dare with one chosen card. Confirm A sees the chosen dare and B cannot replace it again.
+16. On A, miss and close a day. On B, open Duel for that week without a PIN, and replace the pending automatic dare with one chosen card. Confirm A sees the chosen dare and B cannot replace it again.
 17. Choose the supplied character during onboarding or from Profile. Check that the sticker gallery shows all poses, goal cards match goal names, and tapping the Today character opens the relevant screen without changing its pose. Remove the character from Profile and confirm its stickers disappear from the app.
-18. Edit username, display name and biography in Profile. Choose and remove a photo, then check the photo appears for the owner and active partner. In the card pool, remove a predefined dare, confirm it is absent from future assignments, and restore it.
+18. Edit username, display name and biography in Profile. Choose and remove a photo, then check the photo appears for the owner and active partner. In the card pool, remove a predefined dare and confirm it stays absent from future assignments. No Restore action is offered.
 
 ## Design reference
 

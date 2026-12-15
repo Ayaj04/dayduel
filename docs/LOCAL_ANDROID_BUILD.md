@@ -148,7 +148,7 @@ Copy the verified APK from `release/` by USB, Quick Share, Bluetooth, WhatsApp, 
 
 If using USB debugging, `adb devices` should show the selected phone. With your approval, install with `adb install -r <APK_PATH>` to update an existing compatible DayDuel APK. Never uninstall it automatically. A different signing certificate will cause an update failure; use the original key. Expo Go app storage is separate from a standalone APK, but Supabase account data remains on the live backend.
 
-After installation, test on the physical phone with Metro stopped: launch, splash, sign-in and restart/session persistence, all tabs, goal logging and score, history and streaks, partner pairing and realtime updates on both phones, dares, reminders, timers, PIN and biometric access, background/foreground behavior, offline errors, and avatar rendering. These tests require an actual device and authorized accounts; a successful Gradle build does not prove them.
+After installation, test on the physical phone with Metro stopped: launch, splash, sign-in and restart/session persistence, all tabs, goal logging and score, history and streaks, partner pairing and realtime updates on both phones, dares, reminders, timers, the six-digit Partner Space PIN, background/foreground behavior, offline errors, and avatar rendering. These tests require an actual device and authorized accounts; a successful Gradle build does not prove them.
 
 ## 6. Future updates
 

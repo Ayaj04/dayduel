@@ -4,16 +4,15 @@ import { getProfile } from '../api/profiles';
 import { getSummaries } from '../api/summaries';
 import { getPenalties } from '../api/penalties';
 import { keys } from '../lib/query';
-import { useLockStore } from '../store/lockStore';
+import { canViewPartnerStats } from '../lib/partnerVisibility';
 import { useUserId } from './useSession';
 import { useProfile } from './useProfile';
 export function usePartnerState() {
   const id = useUserId(),
-    enabled = useProfile().data?.partner_space_enabled ?? false,
-    unlocked = useLockStore((s) => s.unlocked);
+    enabled = useProfile().data?.partner_space_enabled ?? false;
   const pairing = useQuery({
     queryKey: keys.partnership(id),
-    queryFn: () => getPartnership(id),
+    queryFn: ({ signal }) => getPartnership(id, signal),
     enabled: !!id && enabled,
   });
   const pair = pairing.data;
@@ -23,14 +22,13 @@ export function usePartnerState() {
         ? pair.partner_id
         : pair.requester_id
       : null;
-  // Only the partner profile is fetched before unlock, never summaries or dares.
   const profile = useQuery({
     queryKey: ['partner-profile', partnerId],
-    queryFn: () => getProfile(partnerId!),
+    queryFn: ({ signal }) => getProfile(partnerId!, signal),
     enabled: enabled && !!partnerId,
     staleTime: 0,
   });
-  const visible = enabled && !!partnerId && !!profile.data && unlocked;
+  const visible = canViewPartnerStats(enabled, !!partnerId, profile.data?.share_with_partner ?? false);
   const summaries = useQuery({
     queryKey: [...keys.partner(id), partnerId, 'summaries'],
     queryFn: ({ signal }) => getSummaries(partnerId!, signal),
@@ -55,13 +53,14 @@ export function usePartnerState() {
             ? 'pending'
             : profile.isPending
               ? 'loading'
-              : !unlocked
-                ? 'locked'
+              : !profile.data?.share_with_partner
+                ? 'not_shared'
                 : 'visible';
   return {
     state,
     pairing,
-    profile: profile.data,
+    profile: visible ? profile.data : undefined,
+    partnerId: visible ? partnerId : null,
     summaries: visible ? summaries.data : undefined,
     penalties: visible ? penalties.data : undefined,
     loading: visible && (summaries.isPending || penalties.isPending),

@@ -4,7 +4,6 @@ import { router, useIsFocused } from 'expo-router';
 import { useProfile } from '../../src/hooks/useProfile';
 import { useSession, useUserId } from '../../src/hooks/useSession';
 import { useAction } from '../../src/hooks/useAction';
-import { useLockStore } from '../../src/store/lockStore';
 import { updateProfile } from '../../src/api/profiles';
 import { closeDay } from '../../src/api/summaries';
 import { today, shiftDate } from '../../src/lib/dates';
@@ -33,7 +32,6 @@ export default function Settings() {
     id = useUserId(),
     { session } = useSession(),
     action = useAction(),
-    lock = useLockStore(),
     focused = useIsFocused();
   const [signingOut, setSigningOut] = useState(false),
     [unlockingSpace, setUnlockingSpace] = useState(false),
@@ -148,7 +146,7 @@ export default function Settings() {
             </View>
             <T variant="caption" color={colors.textMuted}>
               Turning it on requires your separate 6-digit Partner Space PIN. Turning it off hides
-              the Duel tab, partner widgets, pairing and Partner View PIN controls.
+              the Duel tab, partner widgets and pairing. Your partnership stays in place.
             </T>
             {spacePinError ? <T color={colors.danger}>{spacePinError}</T> : null}
             <Button
@@ -169,19 +167,6 @@ export default function Settings() {
                 variant="secondary"
                 onPress={() => router.push('/partner/pair')}
               />
-              <T variant="label">Partner view lock</T>
-              <Button
-                label={lock.configured ? 'Change Partner View PIN' : 'Set Partner View PIN'}
-                icon="lock"
-                variant="secondary"
-                onPress={() => router.push('/partner/pin-setup')}
-              />
-              {lock.unlocked ? (
-                <Button label="Lock partner view now" variant="ghost" onPress={lock.lock} />
-              ) : null}
-              <T variant="caption" color={colors.textMuted}>
-                Partner view locks whenever you leave the app.
-              </T>
             </Card>
           ) : null}
           <Card>

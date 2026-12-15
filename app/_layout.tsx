@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AppState, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -15,8 +15,6 @@ import { SessionProvider, useSession } from '../src/hooks/useSession';
 import { useProfile } from '../src/hooks/useProfile';
 import { useDayCloser } from '../src/hooks/useDayCloser';
 import { useRealtimeSync } from '../src/hooks/useRealtimeSync';
-import { pinSettings } from '../src/lib/pin';
-import { useLockStore } from '../src/store/lockStore';
 import { loadReminders, scheduleReminders } from '../src/lib/notifications';
 import { ToastHost, toast } from '../src/components/Toast';
 import { Card, Heading, Loading, Screen, T, ErrorState } from '../src/components/ui';
@@ -29,21 +27,11 @@ function LiveServices({ userId }: { userId: string }) {
   useRealtimeSync(userId);
   useEffect(() => {
     let active = true;
-    void pinSettings(userId)
-      .then((settings) => {
-        if (active) useLockStore.getState().setConfigured(settings.configured, settings.biometric);
-      })
-      .catch(() => toast('Could not read Partner View lock.', 'error'));
     void loadReminders()
       .then((settings) => (active ? scheduleReminders(settings) : undefined))
       .catch(() => toast('Reminders need attention in Settings.', 'error'));
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') useLockStore.getState().lock();
-    });
     return () => {
       active = false;
-      subscription.remove();
-      useLockStore.getState().reset();
     };
   }, [userId]);
   return null;
@@ -144,8 +132,6 @@ function SessionGate() {
           <Stack.Screen name="goals/edit" />
           <Stack.Protected guard={profile.data?.partner_space_enabled ?? false}>
             <Stack.Screen name="partner/pair" />
-            <Stack.Screen name="partner/unlock" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="partner/pin-setup" />
           </Stack.Protected>
         </Stack.Protected>
       </Stack>

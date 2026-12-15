@@ -20,9 +20,11 @@ export async function getHiddenCardIds(userId: string) {
   if (error) throw error;
   return data.map((row) => row.card_id);
 }
-export async function getCards(userId: string) {
+export async function getCards(userId: string, includePartner: boolean) {
+  let cardQuery = supabase.from('penalty_cards').select('*').order('created_at');
+  if (!includePartner) cardQuery = cardQuery.or(`is_system.eq.true,created_by.eq.${userId}`);
   const [cards, hiddenIds] = await Promise.all([
-    supabase.from('penalty_cards').select('*').order('created_at'),
+    cardQuery,
     getHiddenCardIds(userId),
   ]);
   if (cards.error) throw cards.error;
@@ -35,9 +37,16 @@ export async function hideSystemCard(userId: string, cardId: string) {
     .insert({ user_id: userId, card_id: cardId });
   if (error) throw error;
 }
-export async function restoreHiddenCards(userId: string) {
-  const { error } = await supabase.from('hidden_penalty_cards').delete().eq('user_id', userId);
+export async function deletePenalty(id: string, userId: string) {
+  const { data, error } = await supabase
+    .from('user_penalties')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', userId)
+    .select('id')
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("Couldn't delete the dare. Please try again.");
 }
 export async function completePenalty(id: string, userId: string) {
   const { error } = await supabase
@@ -65,13 +74,16 @@ export async function addCard(
   if (error) throw error;
 }
 export async function deleteCard(id: string, userId: string) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('penalty_cards')
     .delete()
     .eq('id', id)
     .eq('created_by', userId)
-    .eq('is_system', false);
+    .eq('is_system', false)
+    .select('id')
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("Couldn't delete the dare. Please try again.");
 }
 export async function givePartnerDare(sourceDate: string, cardId: string) {
   const { error } = await supabase.rpc('give_partner_dare', {

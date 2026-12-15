@@ -11,7 +11,6 @@ import { Button } from '../../src/components/Button';
 import { Icon } from '../../src/components/Icon';
 import { Sheet } from '../../src/components/Sheet';
 import { colors } from '../../src/theme/tokens';
-import { useLockStore } from '../../src/store/lockStore';
 export default function Pair() {
   const state = usePartnerState(),
     id = useUserId(),
@@ -134,7 +133,6 @@ export default function Pair() {
           onPress={() => {
             void action.run(async () => {
               await endPartnership();
-              useLockStore.getState().lock();
               await refresh();
               setEnding(false);
             }, 'Partnership ended.');

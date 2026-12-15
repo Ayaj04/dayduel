@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -12,9 +11,8 @@ import {
   addCard,
   completePenalty,
   deleteCard,
-  getHiddenCardIds,
+  deletePenalty,
   hideSystemCard,
-  restoreHiddenCards,
 } from '../../src/api/penalties';
 import { keys, queryClient } from '../../src/lib/query';
 import { colors } from '../../src/theme/tokens';
@@ -35,7 +33,7 @@ import { CharacterSticker } from '../../src/components/CharacterSticker';
 import { hasCharacterAvatar } from '../../src/avatars/catalog';
 import { Sheet } from '../../src/components/Sheet';
 import { Celebrate } from '../../src/components/Celebrate';
-import type { DareCategory, Penalty } from '../../src/types/db';
+import type { DareCategory, Penalty, PenaltyCard } from '../../src/types/db';
 export default function Dares() {
   const [tab, setTab] = useState<'pending' | 'done' | 'pool'>('pending'),
     [create, setCreate] = useState(false),
@@ -45,18 +43,14 @@ export default function Dares() {
   const [seen, setSeen] = useState<string[] | null>(null),
     [reveal, setReveal] = useState<Penalty | null>(null),
     [celebrate, setCelebrate] = useState(false),
-    [deleting, setDeleting] = useState<string | null>(null);
+    [deleting, setDeleting] = useState<string | null>(null),
+    [deletingPenalty, setDeletingPenalty] = useState<Penalty | null>(null);
   const penalties = usePenalties(),
     profile = useProfile(),
     cards = useCards(),
     id = useUserId(),
     action = useAction(),
     rotation = useSharedValue(-90);
-  const hiddenCards = useQuery({
-    queryKey: keys.hiddenCards(id),
-    queryFn: () => getHiddenCardIds(id),
-    enabled: !!id,
-  });
   const deletingCard = cards.data?.find((card) => card.id === deleting);
   const flipStyle = useAnimatedStyle(() => ({
     transform: [{ perspective: 800 }, { rotateY: `${rotation.value}deg` }],
@@ -156,6 +150,7 @@ export default function Dares() {
                 avatar={
                   hasCharacterAvatar(profile.data?.avatar_emoji) ? profile.data.avatar_emoji : null
                 }
+                showPartnerAttribution={profile.data?.partner_space_enabled ?? false}
                 complete={() => {
                   void action.run(async () => {
                     await completePenalty(p.id, id);
@@ -166,6 +161,7 @@ export default function Dares() {
                     );
                   }, 'Dare done. Respect!');
                 }}
+                remove={() => setDeletingPenalty(p)}
               />
             ))
           ) : (
@@ -195,22 +191,6 @@ export default function Dares() {
               Remove a predefined dare from your pool, or delete a card you created. Assigned dares
               keep their saved details.
             </T>
-            {hiddenCards.data?.length ? (
-              <Button
-                label={`Restore ${hiddenCards.data.length} removed dare${hiddenCards.data.length === 1 ? '' : 's'}`}
-                variant="secondary"
-                loading={action.busy}
-                onPress={() => {
-                  void action.run(async () => {
-                    await restoreHiddenCards(id);
-                    await Promise.all([
-                      queryClient.invalidateQueries({ queryKey: keys.cards(id) }),
-                      queryClient.invalidateQueries({ queryKey: keys.hiddenCards(id) }),
-                    ]);
-                  }, 'Dares restored.');
-                }}
-              />
-            ) : null}
             {cards.data
               .filter(
                 (c) => profile.data?.partner_space_enabled || c.is_system || c.created_by === id,
@@ -247,7 +227,7 @@ export default function Dares() {
           value={title}
           onChangeText={setTitle}
           maxLength={100}
-          placeholder="e.g. Make your partner breakfast"
+          placeholder={profile.data?.partner_space_enabled ? 'e.g. Make your partner breakfast' : 'e.g. Take a 20-minute walk'}
         />
         <Field
           label="Description"
@@ -303,32 +283,73 @@ export default function Dares() {
         ) : null}
       </Sheet>
       <Sheet
-        title={deletingCard?.is_system ? 'Remove this predefined dare?' : 'Delete this dare card?'}
+        title={deletingCard?.is_system ? 'Remove predefined dare?' : 'Permanently delete dare?'}
         visible={!!deleting}
-        onClose={() => setDeleting(null)}
+        onClose={() => { if (!action.busy) setDeleting(null); }}
       >
         <T color={colors.textMuted}>
           {deletingCard?.is_system
-            ? 'This card will stop appearing in your pool or future automatic dares. You can restore it later.'
-            : 'Already assigned dares will keep their title and description.'}
+            ? 'This card will stay out of your pool and future automatic dares. Existing assigned dares stay.'
+            : 'This dare will be permanently deleted and cannot be restored. Already assigned dares keep their details.'}
         </T>
+        <Button label="Cancel" variant="secondary" disabled={action.busy} onPress={() => setDeleting(null)} />
         <Button
-          label={deletingCard?.is_system ? 'Remove for me' : 'Delete card'}
+          label={deletingCard?.is_system ? 'Remove for me' : 'Delete permanently'}
           variant="danger"
           loading={action.busy}
           onPress={() => {
             void action.run(async () => {
               if (!deleting || !deletingCard) return;
-              if (deletingCard.is_system) await hideSystemCard(id, deleting);
-              else await deleteCard(deleting, id);
-              await Promise.all([
-                queryClient.invalidateQueries({ queryKey: keys.cards(id) }),
-                queryClient.invalidateQueries({ queryKey: keys.hiddenCards(id) }),
-              ]);
+              try {
+                if (deletingCard.is_system) await hideSystemCard(id, deleting);
+                else await deleteCard(deleting, id);
+              } catch {
+                throw new Error("Couldn't delete the dare. Please try again.");
+              }
+              queryClient.setQueryData<PenaltyCard[]>(
+                [...keys.cards(id), profile.data?.partner_space_enabled ?? false],
+                (rows) => rows?.filter((row) => row.id !== deleting),
+              );
+              void queryClient.invalidateQueries({ queryKey: keys.cards(id) });
               setDeleting(null);
-            });
+            }, deletingCard?.is_system ? 'Dare removed from your pool.' : 'Dare deleted permanently.');
           }}
         />
+        {action.error ? <T color={colors.danger}>{action.error}</T> : null}
+      </Sheet>
+      <Sheet
+        title="Permanently delete dare?"
+        visible={!!deletingPenalty}
+        onClose={() => { if (!action.busy) setDeletingPenalty(null); }}
+      >
+        <T color={colors.textMuted}>This dare will be permanently deleted and cannot be restored.</T>
+        <Button label="Cancel" variant="secondary" disabled={action.busy} onPress={() => setDeletingPenalty(null)} />
+        <Button
+          label="Delete permanently"
+          variant="danger"
+          loading={action.busy}
+          onPress={() => {
+            if (!deletingPenalty) return;
+            const penaltyId = deletingPenalty.id;
+            void action.run(async () => {
+              try {
+                await deletePenalty(penaltyId, id);
+              } catch {
+                throw new Error("Couldn't delete the dare. Please try again.");
+              }
+              queryClient.setQueryData<Penalty[]>(keys.penalties(id), (rows) => rows?.filter((row) => row.id !== penaltyId));
+              queryClient.removeQueries({ queryKey: keys.partner(id) });
+              void queryClient.invalidateQueries({ queryKey: keys.penalties(id) });
+              if (seen) {
+                const next = seen.filter((value) => value !== penaltyId);
+                setSeen(next);
+                void AsyncStorage.setItem(`seen-dares:${id}`, JSON.stringify(next)).catch(() => {});
+              }
+              setDeletingPenalty(null);
+            }, 'Dare deleted permanently.');
+          }}
+        />
+        {action.error ? <T color={colors.danger}>{action.error}</T> : null}
       </Sheet>
       {celebrate ? <Celebrate onDone={() => setCelebrate(false)} /> : null}
     </>

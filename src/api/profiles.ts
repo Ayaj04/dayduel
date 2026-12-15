@@ -1,7 +1,9 @@
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../types/db';
-export async function getProfile(id: string) {
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
+export async function getProfile(id: string, signal?: AbortSignal) {
+  let query = supabase.from('profiles').select('*').eq('id', id);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
   if (error) throw error;
   return data;
 }
