@@ -92,7 +92,7 @@ export function bestStreak(summaries: Summary[]): number {
 }
 export const weeklyPoints = (summaries: Summary[], start: string) =>
   summaries
-    .filter((s) => weekStart(s.summary_date) === start)
+    .filter((s) => s.is_closed && weekStart(s.summary_date) === start)
     .reduce((sum, s) => sum + s.points, 0);
 export function goalPercent(summaries: Summary[]): number {
   const total = summaries.reduce((sum, s) => sum + s.goals_total, 0);

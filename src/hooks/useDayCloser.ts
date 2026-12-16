@@ -5,6 +5,7 @@ import { closeDay, recomputeDay } from '../api/summaries';
 import { getProfile } from '../api/profiles';
 import { invalidateOwn } from '../lib/query';
 import { toast } from '../components/Toast';
+import { reconcileDayDuel2 } from '../api/dayduel2';
 const running = new Map<string, Promise<void>>();
 export async function syncDays(userId: string) {
   if (running.has(userId)) return running.get(userId);
@@ -14,6 +15,7 @@ export async function syncDays(userId: string) {
     const currentDate = today();
     for (const date of datesToClose(profile.last_closed_date, currentDate)) await closeDay(date);
     await recomputeDay(currentDate);
+    await reconcileDayDuel2();
     await invalidateOwn(userId);
   })();
   running.set(userId, task);

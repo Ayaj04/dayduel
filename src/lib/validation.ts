@@ -21,10 +21,14 @@ export const activitySchema = z
     unit: z.enum(['minutes', 'count', 'boolean']),
     direction: z.enum(['at_least', 'at_most']),
     daily_target: z.coerce.number().min(0).max(100000),
-    points_weight: z.coerce.number().int().min(0).max(80),
+    points_weight: z.coerce.number().int().min(1).max(80),
   })
   .refine((a) => a.unit !== 'boolean' || a.daily_target === 1, {
     message: 'A yes/no goal must have a target of 1.',
+    path: ['daily_target'],
+  })
+  .refine((a) => a.direction !== 'at_least' || a.daily_target > 0, {
+    message: 'Set a target greater than zero for this goal.',
     path: ['daily_target'],
   });
 export const logValueSchema = z.coerce

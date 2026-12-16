@@ -15,11 +15,24 @@ export const keys = {
   cards: (id: string) => ['cards', id] as const,
   holidays: (id: string) => ['holidays', id] as const,
   partner: (id: string) => ['partner', id] as const,
+  rules: () => ['dayduel-rules'] as const,
+  rewards: (id: string) => ['rewards', id] as const,
+  windows: (id: string) => ['windows', id] as const,
+  tokens: (id: string) => ['tokens', id] as const,
+  proposals: (id: string) => ['proposals', id] as const,
 };
 export async function invalidateOwn(id: string) {
   await Promise.all(
-    ['activities', 'logs', 'summaries', 'penalties', 'profile'].map((key) =>
-      queryClient.invalidateQueries({ queryKey: [key, id] }),
-    ),
+    [
+      'activities',
+      'logs',
+      'summaries',
+      'penalties',
+      'profile',
+      'rewards',
+      'windows',
+      'tokens',
+      'proposals',
+    ].map((key) => queryClient.invalidateQueries({ queryKey: [key, id] })),
   );
 }

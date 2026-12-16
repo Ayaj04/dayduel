@@ -36,7 +36,11 @@ export function DareCard({
               : 'CHALLENGE ACCEPTED?'}
         </T>
         {characterSelected ? (
-          <CharacterSticker pose={penalty.status === 'done' ? 'excited' : 'surprised'} size={64} avatar={avatar} />
+          <CharacterSticker
+            pose={penalty.status === 'done' ? 'excited' : 'surprised'}
+            size={64}
+            avatar={avatar}
+          />
         ) : (
           <Icon
             name={penalty.status === 'done' ? 'check' : 'dares'}
@@ -51,6 +55,13 @@ export function DareCard({
           Chosen by your partner
         </T>
       ) : null}
+      <T variant="caption" color={colors.textMuted}>
+        {penalty.assignment_source === 'partner_choice_token'
+          ? 'Personal dare you accepted'
+          : penalty.assignment_source === 'partner_pool_selection'
+            ? 'Chosen from the shared pool'
+            : 'Selected automatically'}
+      </T>
       <T variant="caption" color={overdue ? colors.danger : colors.textMuted}>
         For {prettyDate(penalty.source_date)} · Due {prettyDate(penalty.due_date)}
       </T>

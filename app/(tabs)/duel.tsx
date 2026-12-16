@@ -7,6 +7,9 @@ import { useProfile } from '../../src/hooks/useProfile';
 import { useUserId } from '../../src/hooks/useSession';
 import { useAction } from '../../src/hooks/useAction';
 import { givePartnerDare } from '../../src/api/penalties';
+import { proposePersonalDare } from '../../src/api/dayduel2';
+import { useDayDuel2 } from '../../src/hooks/useDayDuel2';
+import { Field } from '../../src/components/ui';
 import { keys, queryClient } from '../../src/lib/query';
 import { weekStart, today, shiftDate, prettyDate } from '../../src/lib/dates';
 import { weeklyPoints, streak, goalPercent } from '../../src/lib/scoring';
@@ -20,9 +23,18 @@ import { Sheet } from '../../src/components/Sheet';
 import { hasCharacterAvatar } from '../../src/avatars/catalog';
 import { CharacterSticker } from '../../src/components/CharacterSticker';
 import { colors } from '../../src/theme/tokens';
+import { Icon } from '../../src/components/Icon';
 export default function Duel() {
   const [offset, setOffset] = useState(0),
     [givingDate, setGivingDate] = useState<string | null>(null),
+    [selectedDate, setSelectedDate] = useState(today()),
+    [personalTitle, setPersonalTitle] = useState(''),
+    [personalDescription, setPersonalDescription] = useState(''),
+    [selectedCard, setSelectedCard] = useState<string | null>(null),
+    [assignmentFilter, setAssignmentFilter] = useState<'all' | 'mine' | 'partner' | 'system'>(
+      'all',
+    ),
+    v2 = useDayDuel2(),
     partner = usePartnerState(),
     mine = useSummaries(),
     profile = useProfile(),
@@ -38,17 +50,14 @@ export default function Duel() {
     theirWeek = (partner.summaries ?? []).filter(
       (s) => s.summary_date >= start && s.summary_date <= end,
     );
-  const replaceable = (partner.penalties ?? []).filter(
-    (penalty) =>
-      penalty.status === 'pending' &&
-      !penalty.assigned_by &&
-      theirWeek.some(
-        (day) =>
-          day.summary_date === penalty.source_date &&
-          day.is_closed &&
-          (day.day_status === 'missed' || day.day_status === 'partial'),
-      ),
+  const assignable = (partner.windows ?? []).filter(
+    (window) =>
+      window.status === 'awaiting_partner_assignment' &&
+      new Date(window.assignment_deadline).getTime() > Date.now(),
   );
+  const partnerDay = (partner.summaries ?? []).find((s) => s.summary_date === selectedDate);
+  const givingWindow = (partner.windows ?? []).find((w) => w.source_date === givingDate);
+  const givingSummary = (partner.summaries ?? []).find((s) => s.summary_date === givingDate);
   if (profile.data && !profile.data.partner_space_enabled) return <Redirect href="/(tabs)/today" />;
   return (
     <Screen>
@@ -137,7 +146,7 @@ export default function Duel() {
                   : `Partner leads by ${-difference}`}
             </T>
             <T variant="caption" color={colors.textMuted} style={{ textAlign: 'center' }}>
-              Out of 700 points this week
+              Finalized points · up to 735 this week
             </T>
           </Card>
           {hasCharacterAvatar(profile.data?.avatar_emoji) ||
@@ -159,21 +168,109 @@ export default function Duel() {
               </View>
             </Card>
           ) : null}
-          {replaceable.length ? (
+          <Card>
+            <T variant="h2">Weekly performance</T>
+            {[
+              [
+                'Average final score',
+                `${myWeek.filter((s) => s.is_closed).length ? Math.round(myPoints / myWeek.filter((s) => s.is_closed).length) : 0} / ${theirWeek.filter((s) => s.is_closed).length ? Math.round(theirPoints / theirWeek.filter((s) => s.is_closed).length) : 0}`,
+              ],
+              [
+                'Perfect days',
+                `${myWeek.filter((s) => s.is_closed && (s.base_score ?? s.points) === 100).length} / ${theirWeek.filter((s) => s.is_closed && (s.base_score ?? s.points) === 100).length}`,
+              ],
+              [
+                'Bonus XP',
+                `${myWeek.reduce((n, s) => n + (s.is_closed ? (s.reward_points ?? 0) : 0), 0)} / ${theirWeek.reduce((n, s) => n + (s.is_closed ? (s.reward_points ?? 0) : 0), 0)}`,
+              ],
+              ['Goal completion', `${goalPercent(myWeek)}% / ${goalPercent(theirWeek)}%`],
+            ].map(([label, value]) => (
+              <View key={label} style={layout.between}>
+                <T color={colors.textMuted}>{label}</T>
+                <T variant="label">{value}</T>
+              </View>
+            ))}
+            <T variant="caption" color={colors.textMuted}>
+              Today’s open score is provisional and excluded from the weekly total.
+            </T>
+          </Card>
+          <Card>
+            <T variant="h2">Partner goals</T>
+            <T color={colors.textMuted}>
+              Goal names and aggregate progress shared with your active partner. Individual entries
+              and notes stay private.
+            </T>
+            <View style={layout.wrap}>
+              {(partner.summaries ?? []).slice(0, 7).map((day) => (
+                <Button
+                  key={day.summary_date}
+                  label={prettyDate(day.summary_date, 'd MMM')}
+                  variant={selectedDate === day.summary_date ? 'primary' : 'secondary'}
+                  onPress={() => setSelectedDate(day.summary_date)}
+                />
+              ))}
+            </View>
+            {partnerDay ? (
+              <>
+                <T variant="label">
+                  {partnerDay.is_closed ? 'Final' : 'In progress'} · {partnerDay.points} points ·{' '}
+                  {partnerDay.goals_met}/{partnerDay.goals_total} goals ·{' '}
+                  {partnerDay.goals_total
+                    ? Math.round((100 * partnerDay.goals_met) / partnerDay.goals_total)
+                    : 0}
+                  % complete
+                </T>
+                {partnerDay.breakdown.map((goal) => (
+                  <View key={goal.activity_id} style={{ gap: 2 }}>
+                    <View style={layout.row}>
+                      <Icon name={goal.category} size={18} color={colors.primaryLight} />
+                      <T variant="label">{goal.name}</T>
+                    </View>
+                    <T variant="caption" color={goal.met ? colors.success : colors.textMuted}>
+                      {goal.value} / {goal.target} {goal.unit} ·{' '}
+                      {goal.progress_percent ?? (goal.met ? 100 : 0)}% ·{' '}
+                      {(goal.status ?? (goal.met ? 'completed' : 'in progress')).replaceAll(
+                        '_',
+                        ' ',
+                      )}
+                    </T>
+                  </View>
+                ))}
+              </>
+            ) : (
+              <T color={colors.textMuted}>No shared goal summary for this day yet.</T>
+            )}
+          </Card>
+          {assignable.length ? (
             <Card>
               <T variant="h2">Choose your partner’s dare</T>
               <T color={colors.textMuted}>
-                Replace the automatic dare for one missed day. You can choose once for each day.
+                Choose one for each incomplete day before the deadline. The system will choose if
+                the window expires.
               </T>
-              {replaceable.map((penalty) => (
-                <View key={penalty.id} style={layout.between}>
-                  <T style={{ flex: 1 }}>
-                    {prettyDate(penalty.source_date)} · {penalty.title}
-                  </T>
+              {assignable.map((window) => (
+                <View key={window.source_date} style={layout.between}>
+                  <View style={{ flex: 1 }}>
+                    <T>
+                      {prettyDate(window.source_date)} ·{' '}
+                      {((partner.summaries ?? []).find((s) => s.summary_date === window.source_date)
+                        ?.goals_total ?? 0) -
+                        ((partner.summaries ?? []).find(
+                          (s) => s.summary_date === window.source_date,
+                        )?.goals_met ?? 0)}{' '}
+                      goals incomplete
+                    </T>
+                    <T variant="caption" color={colors.textMuted}>
+                      Choose by {new Date(window.assignment_deadline).toLocaleString()}
+                    </T>
+                  </View>
                   <Button
                     label="Give dare"
                     variant="secondary"
-                    onPress={() => setGivingDate(penalty.source_date)}
+                    onPress={() => {
+                      setSelectedCard(null);
+                      setGivingDate(window.source_date);
+                    }}
                   />
                 </View>
               ))}
@@ -253,9 +350,39 @@ export default function Duel() {
         onClose={() => setGivingDate(null)}
       >
         <T color={colors.textMuted}>
-          Choose one card to replace the automatic dare for{' '}
-          {givingDate ? prettyDate(givingDate) : 'this day'}.
+          Choose one eligible card for {givingDate ? prettyDate(givingDate) : 'this day'}.
         </T>
+        {givingWindow ? (
+          <T variant="caption" color={colors.textMuted}>
+            Recipient: {partner.profile?.display_name} · Assign by{' '}
+            {new Date(givingWindow.assignment_deadline).toLocaleString()}
+          </T>
+        ) : null}
+        {givingSummary?.breakdown
+          .filter((goal) => !goal.met)
+          .map((goal) => (
+            <T key={goal.activity_id} variant="caption" color={colors.textMuted}>
+              Incomplete: {goal.name}
+            </T>
+          ))}
+        <View style={layout.wrap}>
+          {(['all', 'mine', 'partner', 'system'] as const).map((filter) => (
+            <Button
+              key={filter}
+              label={
+                filter === 'all'
+                  ? 'All'
+                  : filter === 'mine'
+                    ? 'Mine'
+                    : filter === 'partner'
+                      ? 'Partner’s'
+                      : 'System'
+              }
+              variant={assignmentFilter === filter ? 'primary' : 'secondary'}
+              onPress={() => setAssignmentFilter(filter)}
+            />
+          ))}
+        </View>
         {cards.isPending ? (
           <Loading />
         ) : cards.error ? (
@@ -265,23 +392,91 @@ export default function Duel() {
             }}
           />
         ) : (
-          cards.data?.map((card) => (
+          cards.data
+            ?.filter((card) => card.is_system || card.shared_with_partner)
+            .filter(
+              (card) =>
+                assignmentFilter === 'all' ||
+                (assignmentFilter === 'mine' && card.created_by === id) ||
+                (assignmentFilter === 'partner' && !card.is_system && card.created_by !== id) ||
+                (assignmentFilter === 'system' && card.is_system),
+            )
+            .map((card) => (
+              <Button
+                key={card.id}
+                label={`${card.title} · ${card.is_system ? 'System' : card.created_by === id ? 'Yours' : 'Partner’s'}`}
+                variant={selectedCard === card.id ? 'primary' : 'secondary'}
+                onPress={() => setSelectedCard(card.id)}
+              />
+            ))
+        )}
+        {selectedCard ? (
+          <>
+            <T color={colors.textMuted}>
+              {cards.data?.find((card) => card.id === selectedCard)?.description ??
+                'A friendly challenge.'}
+            </T>
             <Button
-              key={card.id}
-              label={card.title}
-              variant="secondary"
+              label="Confirm and assign dare"
               loading={action.busy}
               onPress={() => {
                 if (!givingDate) return;
                 void action.run(async () => {
-                  await givePartnerDare(givingDate, card.id);
+                  await givePartnerDare(givingDate, selectedCard);
                   await queryClient.invalidateQueries({ queryKey: keys.partner(id) });
                   setGivingDate(null);
+                  setSelectedCard(null);
                 }, 'Dare sent to your partner.');
               }}
             />
-          ))
-        )}
+          </>
+        ) : null}
+        {v2.availableTokens.length && givingDate ? (
+          <>
+            <T variant="h2">Use a Choice Token</T>
+            <T color={colors.textMuted}>
+              Propose a personal dare. Your partner can accept or decline it. A declined proposal
+              returns your token.
+            </T>
+            <Field
+              label="Personal dare"
+              value={personalTitle}
+              onChangeText={setPersonalTitle}
+              maxLength={100}
+            />
+            <Field
+              label="Description"
+              value={personalDescription}
+              onChangeText={setPersonalDescription}
+              maxLength={500}
+              multiline
+            />
+            <Button
+              label="Send proposal"
+              variant="secondary"
+              loading={action.busy}
+              onPress={() => {
+                void action.run(async () => {
+                  const token = v2.availableTokens[0];
+                  if (!token) return;
+                  await proposePersonalDare(
+                    givingDate,
+                    token.id,
+                    personalTitle,
+                    personalDescription,
+                  );
+                  await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: keys.partner(id) }),
+                    queryClient.invalidateQueries({ queryKey: keys.tokens(id) }),
+                  ]);
+                  setGivingDate(null);
+                  setPersonalTitle('');
+                  setPersonalDescription('');
+                }, 'Proposal sent for your partner’s approval.');
+              }}
+            />
+          </>
+        ) : null}
         {action.error ? <T color={colors.danger}>{action.error}</T> : null}
       </Sheet>
     </Screen>

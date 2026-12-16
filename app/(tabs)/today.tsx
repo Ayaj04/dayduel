@@ -31,6 +31,10 @@ import { PartnerWidget } from '../../src/components/PartnerWidget';
 import { Sheet } from '../../src/components/Sheet';
 import { Celebrate } from '../../src/components/Celebrate';
 import { toast } from '../../src/components/Toast';
+import { useDayDuel2 } from '../../src/hooks/useDayDuel2';
+import { claimReward, confirmZero } from '../../src/api/dayduel2';
+import { keys, queryClient } from '../../src/lib/query';
+import { ScoreBreakdown } from '../../src/components/ScoreBreakdown';
 import { useTimerStore } from '../../src/store/timerStore';
 import type { Activity } from '../../src/types/db';
 export default function Today() {
@@ -41,6 +45,7 @@ export default function Today() {
     { summary } = useTodaySummary(),
     penalties = usePenalties(),
     add = useAddLog(),
+    v2 = useDayDuel2(),
     id = useUserId();
   const action = useAction(),
     [custom, setCustom] = useState<Activity | null>(null),
@@ -49,6 +54,7 @@ export default function Today() {
     [showLogPicker, setShowLogPicker] = useState(false),
     [refreshing, setRefreshing] = useState(false),
     [celebrate, setCelebrate] = useState(false);
+  const [showReward, setShowReward] = useState(false);
   const celebrated = useRef<string | null>(null),
     timer = useTimerStore();
   useEffect(() => {
@@ -61,7 +67,7 @@ export default function Today() {
       celebrated.current = today();
       setCelebrate(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      toast('Day won! +20 bonus');
+      toast('Every goal complete. Keep it up!');
     }
   }, [summary]);
   const refresh = async () => {
@@ -89,6 +95,7 @@ export default function Today() {
     holidayToday = holidays.data?.some((h) => h.holiday_date === today()) ?? false,
     pending = penalties.data?.filter((p) => p.status === 'pending').length ?? 0,
     currentStreak = streak(summaries.data ?? [], today()),
+    reward = v2.rewards.data?.find((r) => r.status === 'eligible'),
     allGoalsMet = !!summary && summary.goals_total > 0 && summary.goals_met === summary.goals_total,
     avatar = hasCharacterAvatar(profile.data?.avatar_emoji) ? profile.data.avatar_emoji : null,
     characterSelected = avatar !== null;
@@ -177,11 +184,23 @@ export default function Today() {
                 )
               }
               onLogActivity={() => setShowLogPicker(true)}
-              points={summary?.points ?? 0}
+              points={summary?.scoring_version === 2 ? summary.base_score : (summary?.points ?? 0)}
               met={summary?.goals_met ?? 0}
               total={active.length}
               holiday={holidayToday}
             />
+            {summary?.scoring_version === 2 ? <ScoreBreakdown summary={summary} /> : null}
+            {reward ? (
+              <Card style={{ borderColor: colors.success }}>
+                <T variant="h2">Excellent day! Your reward is ready.</T>
+                <T color={colors.textMuted}>
+                  Choose +5 XP or a Dare Choice Token before{' '}
+                  {new Date(reward.claim_deadline).toLocaleString()}. Unclaimed rewards become +5
+                  XP.
+                </T>
+                <Button label="Choose your reward" onPress={() => setShowReward(true)} />
+              </Card>
+            ) : null}
             {holidayToday ? (
               <Card>
                 <T variant="h2">Holiday today</T>
@@ -266,6 +285,47 @@ export default function Today() {
           </>
         )}
       </Screen>
+      <Sheet visible={showReward} title="Excellent Day!" onClose={() => setShowReward(false)}>
+        <T>You completed every goal. Choose your reward.</T>
+        <T color={colors.textMuted}>
+          Available tokens: {v2.availableTokens.length} / {v2.rules.data?.token_cap ?? 3}
+        </T>
+        <Button
+          label="Claim +5 XP"
+          loading={action.busy}
+          onPress={() => {
+            if (!reward) return;
+            void action.run(async () => {
+              await claimReward(reward.summary_date, 'xp');
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: keys.rewards(id) }),
+                queryClient.invalidateQueries({ queryKey: keys.summaries(id) }),
+              ]);
+              setShowReward(false);
+              setCelebrate(true);
+            }, 'Five bonus points added!');
+          }}
+        />
+        <Button
+          label="Claim 1 Dare Choice Token"
+          variant="secondary"
+          loading={action.busy}
+          disabled={v2.availableTokens.length >= (v2.rules.data?.token_cap ?? 3)}
+          onPress={() => {
+            if (!reward) return;
+            void action.run(async () => {
+              await claimReward(reward.summary_date, 'token');
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: keys.rewards(id) }),
+                queryClient.invalidateQueries({ queryKey: keys.tokens(id) }),
+              ]);
+              setShowReward(false);
+              setCelebrate(true);
+            }, 'Choice Token earned!');
+          }}
+        />
+        {action.error ? <T color={colors.danger}>{action.error}</T> : null}
+      </Sheet>
       <Sheet
         visible={showLogPicker || !!custom}
         title={custom ? `Log ${custom.name.toLowerCase()}` : 'What did you do?'}
@@ -276,6 +336,20 @@ export default function Today() {
       >
         {custom ? (
           <>
+            {custom.direction === 'at_most' && summary?.scoring_version === 2 ? (
+              <Button
+                label="Confirm zero activity today"
+                variant="secondary"
+                loading={action.busy}
+                onPress={() => {
+                  void action.run(async () => {
+                    await confirmZero(custom.id);
+                    await queryClient.invalidateQueries({ queryKey: keys.summaries(id) });
+                    setCustom(null);
+                  }, 'Zero activity confirmed.');
+                }}
+              />
+            ) : null}
             <Field
               label={custom.unit === 'minutes' ? 'Minutes to add' : 'Count to add'}
               value={value}

@@ -159,7 +159,9 @@ export default function Settings() {
             <Card>
               <T variant="h2">Your partner</T>
               <T variant="caption" color={colors.textMuted}>
-                Scores, goal summaries and dares update for your paired partner automatically.
+                Your active partner can see goal names, targets, aggregate progress, scores and
+                dares. Individual activity logs, notes and meal names stay private. Partner Space
+                hides these features when off.
               </T>
               <Button
                 label="Pairing & invitations"
@@ -183,8 +185,9 @@ export default function Settings() {
               />
             </View>
             <T variant="caption" color={colors.textMuted}>
-              Miss a day’s goals and get one random dare, due two days later. No points are
-              deducted. Turning this off leaves existing dares in place.
+              After an incomplete day, your partner has 24 hours to assign one shared dare. If they
+              do not, the system assigns one automatically. No points are deducted. Turning this off
+              leaves existing dares in place.
             </T>
           </Card>
           <ReminderSettings />

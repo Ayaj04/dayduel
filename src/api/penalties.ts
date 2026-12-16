@@ -23,10 +23,7 @@ export async function getHiddenCardIds(userId: string) {
 export async function getCards(userId: string, includePartner: boolean) {
   let cardQuery = supabase.from('penalty_cards').select('*').order('created_at');
   if (!includePartner) cardQuery = cardQuery.or(`is_system.eq.true,created_by.eq.${userId}`);
-  const [cards, hiddenIds] = await Promise.all([
-    cardQuery,
-    getHiddenCardIds(userId),
-  ]);
+  const [cards, hiddenIds] = await Promise.all([cardQuery, getHiddenCardIds(userId)]);
   if (cards.error) throw cards.error;
   const hidden = new Set(hiddenIds);
   return cards.data.filter((card) => !hidden.has(card.id));
@@ -61,6 +58,7 @@ export async function addCard(
   title: string,
   description: string,
   category: DareCategory,
+  sharedWithPartner = false,
 ) {
   if (!title.trim() || title.length > 100)
     throw new Error('Give your dare a title (up to 100 characters).');
@@ -70,8 +68,35 @@ export async function addCard(
     description: description.trim() || null,
     category,
     is_system: false,
+    shared_with_partner: sharedWithPartner,
   });
   if (error) throw error;
+}
+export async function editCard(
+  cardId: string,
+  userId: string,
+  title: string,
+  description: string,
+  category: DareCategory,
+  sharedWithPartner: boolean,
+) {
+  if (title.trim().length < 3 || title.trim().length > 100 || description.length > 500)
+    throw new Error('Enter a title of 3–100 characters and a short description.');
+  const { data, error } = await supabase
+    .from('penalty_cards')
+    .update({
+      title: title.trim(),
+      description: description.trim() || null,
+      category,
+      shared_with_partner: sharedWithPartner,
+    })
+    .eq('id', cardId)
+    .eq('created_by', userId)
+    .eq('is_system', false)
+    .select('id')
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('Could not update this card.');
 }
 export async function deleteCard(id: string, userId: string) {
   const { data, error } = await supabase

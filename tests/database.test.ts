@@ -78,6 +78,12 @@ test(
           'utf8',
         ),
       );
+      await db.exec(
+        await readFile(
+          new URL('../supabase/migrations/010_dayduel_2_core.sql', import.meta.url),
+          'utf8',
+        ),
+      );
       await db.query(
         "insert into auth.users(id, encrypted_password) select id, extensions.crypt('account-secret', extensions.gen_salt('bf', 6)) from unnest($1::uuid[]) as id",
         [[A, B, C]],
@@ -656,43 +662,87 @@ test(
         );
         await db.query("update user_penalties set status='done' where id=$1", [doneId]);
         await login(B);
-        assert.equal((await db.query('delete from user_penalties where id=$1 returning id', [pendingId])).rows.length, 0);
-        await login(A);
-        assert.equal((await db.query('delete from user_penalties where id=$1 returning id', [pendingId])).rows.length, 1);
-        assert.equal((await db.query('delete from user_penalties where id=$1 returning id', [doneId])).rows.length, 1);
-        await db.query('select close_day($1::date-20)', [today]);
-        await db.query('select close_day($1::date-21)', [today]);
-        assert.equal(await scalar<number>('select count(*)::int as value from user_penalties where id in ($1,$2)', [pendingId, doneId]), 0);
-        assert.equal(await scalar<number>('select points as value from daily_summaries where user_id=$1 and summary_date=$2::date-20', [A, today]), points);
-        await db.exec('reset role; set role anon;');
-        await assert.rejects(db.query('delete from user_penalties where id=$1', [pendingId]), /permission denied/);
-      });
-      await t.test('custom template deletion preserves assigned snapshots and system cards', async () => {
-        await login(A);
-        const card = await scalar<string>(
-          "insert into penalty_cards(title,category,is_system,created_by) values('Test custom dare','fun',false,$1) returning id as value",
-          [A],
-        );
-        await db.exec('reset role');
-        await db.query(
-          "insert into user_penalties(user_id,card_id,title,source_date,due_date) values($1,$2,'Test custom dare',$3::date-25,$3::date-23)",
-          [B, card, today],
-        );
-        await login(B);
-        assert.equal((await db.query('delete from penalty_cards where id=$1 returning id', [card])).rows.length, 0);
-        await login(A);
-        assert.equal((await db.query('delete from penalty_cards where id=$1 returning id', [card])).rows.length, 1);
-        const systemCard = await scalar<string>('select id as value from penalty_cards where is_system limit 1');
-        assert.equal((await db.query('delete from penalty_cards where id=$1 returning id', [systemCard])).rows.length, 0);
-        await login(B);
         assert.equal(
-          await scalar<number>(
-            "select count(*)::int as value from user_penalties where user_id=$1 and title='Test custom dare' and card_id is null",
-            [B],
-          ),
+          (await db.query('delete from user_penalties where id=$1 returning id', [pendingId])).rows
+            .length,
+          0,
+        );
+        await login(A);
+        assert.equal(
+          (await db.query('delete from user_penalties where id=$1 returning id', [pendingId])).rows
+            .length,
           1,
         );
+        assert.equal(
+          (await db.query('delete from user_penalties where id=$1 returning id', [doneId])).rows
+            .length,
+          1,
+        );
+        await db.query('select close_day($1::date-20)', [today]);
+        await db.query('select close_day($1::date-21)', [today]);
+        assert.equal(
+          await scalar<number>(
+            'select count(*)::int as value from user_penalties where id in ($1,$2)',
+            [pendingId, doneId],
+          ),
+          0,
+        );
+        assert.equal(
+          await scalar<number>(
+            'select points as value from daily_summaries where user_id=$1 and summary_date=$2::date-20',
+            [A, today],
+          ),
+          points,
+        );
+        await db.exec('reset role; set role anon;');
+        await assert.rejects(
+          db.query('delete from user_penalties where id=$1', [pendingId]),
+          /permission denied/,
+        );
       });
+      await t.test(
+        'custom template deletion preserves assigned snapshots and system cards',
+        async () => {
+          await login(A);
+          const card = await scalar<string>(
+            "insert into penalty_cards(title,category,is_system,created_by) values('Test custom dare','fun',false,$1) returning id as value",
+            [A],
+          );
+          await db.exec('reset role');
+          await db.query(
+            "insert into user_penalties(user_id,card_id,title,source_date,due_date) values($1,$2,'Test custom dare',$3::date-25,$3::date-23)",
+            [B, card, today],
+          );
+          await login(B);
+          assert.equal(
+            (await db.query('delete from penalty_cards where id=$1 returning id', [card])).rows
+              .length,
+            0,
+          );
+          await login(A);
+          assert.equal(
+            (await db.query('delete from penalty_cards where id=$1 returning id', [card])).rows
+              .length,
+            1,
+          );
+          const systemCard = await scalar<string>(
+            'select id as value from penalty_cards where is_system limit 1',
+          );
+          assert.equal(
+            (await db.query('delete from penalty_cards where id=$1 returning id', [systemCard]))
+              .rows.length,
+            0,
+          );
+          await login(B);
+          assert.equal(
+            await scalar<number>(
+              "select count(*)::int as value from user_penalties where user_id=$1 and title='Test custom dare' and card_id is null",
+              [B],
+            ),
+            1,
+          );
+        },
+      );
     } finally {
       await db.close();
     }

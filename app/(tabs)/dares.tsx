@@ -12,6 +12,7 @@ import {
   completePenalty,
   deleteCard,
   deletePenalty,
+  editCard,
   hideSystemCard,
 } from '../../src/api/penalties';
 import { keys, queryClient } from '../../src/lib/query';
@@ -34,12 +35,17 @@ import { hasCharacterAvatar } from '../../src/avatars/catalog';
 import { Sheet } from '../../src/components/Sheet';
 import { Celebrate } from '../../src/components/Celebrate';
 import type { DareCategory, Penalty, PenaltyCard } from '../../src/types/db';
+import { useDayDuel2 } from '../../src/hooks/useDayDuel2';
+import { respondPersonalDare } from '../../src/api/dayduel2';
 export default function Dares() {
   const [tab, setTab] = useState<'pending' | 'done' | 'pool'>('pending'),
     [create, setCreate] = useState(false),
     [title, setTitle] = useState(''),
     [description, setDescription] = useState(''),
-    [category, setCategory] = useState<DareCategory>('fun');
+    [category, setCategory] = useState<DareCategory>('fun'),
+    [shared, setShared] = useState(true),
+    [editing, setEditing] = useState<string | null>(null),
+    [poolFilter, setPoolFilter] = useState<'all' | 'mine' | 'partner' | 'system'>('all');
   const [seen, setSeen] = useState<string[] | null>(null),
     [reveal, setReveal] = useState<Penalty | null>(null),
     [celebrate, setCelebrate] = useState(false),
@@ -48,6 +54,7 @@ export default function Dares() {
   const penalties = usePenalties(),
     profile = useProfile(),
     cards = useCards(),
+    v2 = useDayDuel2(),
     id = useUserId(),
     action = useAction(),
     rotation = useSharedValue(-90);
@@ -117,9 +124,71 @@ export default function Dares() {
           onPress={() => {
             setTitle('');
             setDescription('');
+            setShared(false);
+            setEditing(null);
             setCreate(true);
           }}
         />
+        <Card>
+          <T variant="h2">Dare Choice Tokens</T>
+          <T color={colors.textMuted}>
+            {v2.availableTokens.length} available · up to {v2.rules.data?.token_cap ?? 3} saved
+          </T>
+          <T variant="caption" color={colors.textMuted}>
+            Earn one after an excellent day, then use it to propose a personal dare when your
+            partner has an incomplete day.
+          </T>
+        </Card>
+        {v2.proposals.data
+          ?.filter((p) => p.recipient_id === id && p.status === 'pending')
+          .map((proposal) => (
+            <Card key={proposal.id}>
+              <T variant="h2">Your partner proposed a dare</T>
+              <T variant="label">{proposal.title}</T>
+              {proposal.description ? <T color={colors.textMuted}>{proposal.description}</T> : null}
+              <T variant="caption" color={colors.textMuted}>
+                For your incomplete day on {proposal.source_date}. You can decline and the normal
+                assignment window will continue.
+              </T>
+              <Button
+                label="Accept dare"
+                loading={action.busy}
+                onPress={() => {
+                  void action.run(async () => {
+                    await respondPersonalDare(proposal.id, true);
+                    await Promise.all([
+                      queryClient.invalidateQueries({ queryKey: keys.proposals(id) }),
+                      queryClient.invalidateQueries({ queryKey: keys.penalties(id) }),
+                      queryClient.invalidateQueries({ queryKey: keys.windows(id) }),
+                    ]);
+                  }, 'Personal dare accepted.');
+                }}
+              />
+              <Button
+                label="Decline"
+                variant="secondary"
+                loading={action.busy}
+                onPress={() => {
+                  void action.run(async () => {
+                    await respondPersonalDare(proposal.id, false);
+                    await queryClient.invalidateQueries({ queryKey: keys.proposals(id) });
+                  }, 'Proposal declined.');
+                }}
+              />
+            </Card>
+          ))}
+        {v2.windows.data
+          ?.filter((w) => w.status === 'awaiting_partner_assignment')
+          .map((window) => (
+            <Card key={window.source_date}>
+              <T variant="h2">Dare pending for {window.source_date}</T>
+              <T color={colors.textMuted}>
+                Your partner may choose one until{' '}
+                {new Date(window.assignment_deadline).toLocaleString()}. The system will choose
+                after that.
+              </T>
+            </Card>
+          ))}
         <View style={layout.row}>
           {(['pending', 'done', 'pool'] as const).map((t) => (
             <Button
@@ -173,7 +242,7 @@ export default function Dares() {
               description={
                 tab === 'done'
                   ? 'Completed dares will live here.'
-                  : 'Missed days get a playful challenge when the next day starts.'
+                  : 'An incomplete day gives your partner time to choose a playful challenge.'
               }
             />
           )
@@ -191,9 +260,34 @@ export default function Dares() {
               Remove a predefined dare from your pool, or delete a card you created. Assigned dares
               keep their saved details.
             </T>
+            <View style={layout.wrap}>
+              {(['all', 'mine', 'partner', 'system'] as const).map((filter) => (
+                <Button
+                  key={filter}
+                  label={
+                    filter === 'all'
+                      ? 'All'
+                      : filter === 'mine'
+                        ? 'My dares'
+                        : filter === 'partner'
+                          ? 'Partner’s'
+                          : 'System'
+                  }
+                  variant={poolFilter === filter ? 'primary' : 'secondary'}
+                  onPress={() => setPoolFilter(filter)}
+                />
+              ))}
+            </View>
             {cards.data
               .filter(
                 (c) => profile.data?.partner_space_enabled || c.is_system || c.created_by === id,
+              )
+              .filter(
+                (c) =>
+                  poolFilter === 'all' ||
+                  (poolFilter === 'mine' && c.created_by === id) ||
+                  (poolFilter === 'partner' && !c.is_system && c.created_by !== id) ||
+                  (poolFilter === 'system' && c.is_system),
               )
               .map((c) => (
                 <Card key={c.id}>
@@ -216,18 +310,45 @@ export default function Dares() {
                   </View>
                   <T variant="h2">{c.title}</T>
                   {c.description ? <T color={colors.textMuted}>{c.description}</T> : null}
+                  {!c.is_system ? (
+                    <T variant="caption" color={colors.textMuted}>
+                      {c.shared_with_partner ? 'Shared with partner' : 'Private card'}
+                    </T>
+                  ) : null}
+                  {c.created_by === id ? (
+                    <Button
+                      label="Edit"
+                      variant="secondary"
+                      onPress={() => {
+                        setEditing(c.id);
+                        setTitle(c.title);
+                        setDescription(c.description ?? '');
+                        setCategory(c.category);
+                        setShared(c.shared_with_partner);
+                        setCreate(true);
+                      }}
+                    />
+                  ) : null}
                 </Card>
               ))}
           </>
         )}
       </Screen>
-      <Sheet title="Add some friendly stakes" visible={create} onClose={() => setCreate(false)}>
+      <Sheet
+        title={editing ? 'Edit your dare' : 'Add some friendly stakes'}
+        visible={create}
+        onClose={() => setCreate(false)}
+      >
         <Field
           label="Dare title"
           value={title}
           onChangeText={setTitle}
           maxLength={100}
-          placeholder={profile.data?.partner_space_enabled ? 'e.g. Make your partner breakfast' : 'e.g. Take a 20-minute walk'}
+          placeholder={
+            profile.data?.partner_space_enabled
+              ? 'e.g. Make your partner breakfast'
+              : 'e.g. Take a 20-minute walk'
+          }
         />
         <Field
           label="Description"
@@ -246,14 +367,23 @@ export default function Dares() {
             />
           ))}
         </View>
+        {profile.data?.partner_space_enabled ? (
+          <Button
+            label={shared ? 'Shared with partner · On' : 'Shared with partner · Off'}
+            variant={shared ? 'primary' : 'secondary'}
+            onPress={() => setShared(!shared)}
+          />
+        ) : null}
         <Button
-          label="Add to the pool"
+          label={editing ? 'Save dare' : 'Add to the pool'}
           loading={action.busy}
           onPress={() => {
             void action.run(async () => {
-              await addCard(id, title, description, category);
+              if (editing) await editCard(editing, id, title, description, category, shared);
+              else await addCard(id, title, description, category, shared);
               await queryClient.invalidateQueries({ queryKey: keys.cards(id) });
               setCreate(false);
+              setEditing(null);
             }, 'Dare added.');
           }}
         />
@@ -285,34 +415,46 @@ export default function Dares() {
       <Sheet
         title={deletingCard?.is_system ? 'Remove predefined dare?' : 'Permanently delete dare?'}
         visible={!!deleting}
-        onClose={() => { if (!action.busy) setDeleting(null); }}
+        onClose={() => {
+          if (!action.busy) setDeleting(null);
+        }}
       >
         <T color={colors.textMuted}>
           {deletingCard?.is_system
             ? 'This card will stay out of your pool and future automatic dares. Existing assigned dares stay.'
             : 'This dare will be permanently deleted and cannot be restored. Already assigned dares keep their details.'}
         </T>
-        <Button label="Cancel" variant="secondary" disabled={action.busy} onPress={() => setDeleting(null)} />
+        <Button
+          label="Cancel"
+          variant="secondary"
+          disabled={action.busy}
+          onPress={() => setDeleting(null)}
+        />
         <Button
           label={deletingCard?.is_system ? 'Remove for me' : 'Delete permanently'}
           variant="danger"
           loading={action.busy}
           onPress={() => {
-            void action.run(async () => {
-              if (!deleting || !deletingCard) return;
-              try {
-                if (deletingCard.is_system) await hideSystemCard(id, deleting);
-                else await deleteCard(deleting, id);
-              } catch {
-                throw new Error("Couldn't delete the dare. Please try again.");
-              }
-              queryClient.setQueryData<PenaltyCard[]>(
-                [...keys.cards(id), profile.data?.partner_space_enabled ?? false],
-                (rows) => rows?.filter((row) => row.id !== deleting),
-              );
-              void queryClient.invalidateQueries({ queryKey: keys.cards(id) });
-              setDeleting(null);
-            }, deletingCard?.is_system ? 'Dare removed from your pool.' : 'Dare deleted permanently.');
+            void action.run(
+              async () => {
+                if (!deleting || !deletingCard) return;
+                try {
+                  if (deletingCard.is_system) await hideSystemCard(id, deleting);
+                  else await deleteCard(deleting, id);
+                } catch {
+                  throw new Error("Couldn't delete the dare. Please try again.");
+                }
+                queryClient.setQueryData<PenaltyCard[]>(
+                  [...keys.cards(id), profile.data?.partner_space_enabled ?? false],
+                  (rows) => rows?.filter((row) => row.id !== deleting),
+                );
+                void queryClient.invalidateQueries({ queryKey: keys.cards(id) });
+                setDeleting(null);
+              },
+              deletingCard?.is_system
+                ? 'Dare removed from your pool.'
+                : 'Dare deleted permanently.',
+            );
           }}
         />
         {action.error ? <T color={colors.danger}>{action.error}</T> : null}
@@ -320,10 +462,19 @@ export default function Dares() {
       <Sheet
         title="Permanently delete dare?"
         visible={!!deletingPenalty}
-        onClose={() => { if (!action.busy) setDeletingPenalty(null); }}
+        onClose={() => {
+          if (!action.busy) setDeletingPenalty(null);
+        }}
       >
-        <T color={colors.textMuted}>This dare will be permanently deleted and cannot be restored.</T>
-        <Button label="Cancel" variant="secondary" disabled={action.busy} onPress={() => setDeletingPenalty(null)} />
+        <T color={colors.textMuted}>
+          This dare will be permanently deleted and cannot be restored.
+        </T>
+        <Button
+          label="Cancel"
+          variant="secondary"
+          disabled={action.busy}
+          onPress={() => setDeletingPenalty(null)}
+        />
         <Button
           label="Delete permanently"
           variant="danger"
@@ -337,7 +488,9 @@ export default function Dares() {
               } catch {
                 throw new Error("Couldn't delete the dare. Please try again.");
               }
-              queryClient.setQueryData<Penalty[]>(keys.penalties(id), (rows) => rows?.filter((row) => row.id !== penaltyId));
+              queryClient.setQueryData<Penalty[]>(keys.penalties(id), (rows) =>
+                rows?.filter((row) => row.id !== penaltyId),
+              );
               queryClient.removeQueries({ queryKey: keys.partner(id) });
               void queryClient.invalidateQueries({ queryKey: keys.penalties(id) });
               if (seen) {

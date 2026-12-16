@@ -21,6 +21,7 @@ import { Button } from '../../src/components/Button';
 import { Sheet } from '../../src/components/Sheet';
 import { CalendarHeatmap, statusColor } from '../../src/components/CalendarHeatmap';
 import { colors } from '../../src/theme/tokens';
+import { ScoreBreakdown } from '../../src/components/ScoreBreakdown';
 export default function History() {
   const profile = useProfile();
   const query = useSummaries(),
@@ -154,6 +155,14 @@ export default function History() {
             {[
               ['Current streak', `${streak(query.data, today())} days`],
               ['Best streak', `${bestStreak(query.data)} days`],
+              [
+                'Excellent days',
+                `${query.data.filter((s) => s.is_closed && s.scoring_version === 2 && s.base_score === 100).length}`,
+              ],
+              [
+                'Bonus XP earned',
+                `${query.data.reduce((sum, s) => sum + (s.reward_points ?? 0), 0)} points`,
+              ],
               [`Study · ${format(month, 'MMM')}`, `${(studyMinutes / 60).toFixed(1)} hours`],
             ].map(([label, value]) => (
               <View key={label} style={layout.between}>
@@ -180,6 +189,7 @@ export default function History() {
             <T color={colors.textMuted}>
               {summary.goals_met} of {summary.goals_total} goals met
             </T>
+            <ScoreBreakdown summary={summary} />
             {summary.breakdown.map((b) => (
               <View key={b.activity_id} style={layout.between}>
                 <View style={{ flex: 1 }}>

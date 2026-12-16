@@ -3,6 +3,7 @@ import { getPartnership } from '../api/partnership';
 import { getProfile } from '../api/profiles';
 import { getSummaries } from '../api/summaries';
 import { getPenalties } from '../api/penalties';
+import { getWindows } from '../api/dayduel2';
 import { keys } from '../lib/query';
 import { canViewPartnerStats } from '../lib/partnerVisibility';
 import { useUserId } from './useSession';
@@ -28,7 +29,11 @@ export function usePartnerState() {
     enabled: enabled && !!partnerId,
     staleTime: 0,
   });
-  const visible = canViewPartnerStats(enabled, !!partnerId, profile.data?.share_with_partner ?? false);
+  const visible = canViewPartnerStats(
+    enabled,
+    !!partnerId,
+    !!profile.data?.share_with_partner && !!profile.data?.partner_space_enabled,
+  );
   const summaries = useQuery({
     queryKey: [...keys.partner(id), partnerId, 'summaries'],
     queryFn: ({ signal }) => getSummaries(partnerId!, signal),
@@ -40,6 +45,13 @@ export function usePartnerState() {
     queryFn: ({ signal }) => getPenalties(partnerId!, signal),
     enabled: visible,
     gcTime: 0,
+  });
+  const windows = useQuery({
+    queryKey: [...keys.partner(id), partnerId, 'windows'],
+    queryFn: () => getWindows(partnerId!),
+    enabled: visible,
+    gcTime: 0,
+    retry: false,
   });
   const state = !enabled
     ? 'disabled'
@@ -53,7 +65,7 @@ export function usePartnerState() {
             ? 'pending'
             : profile.isPending
               ? 'loading'
-              : !profile.data?.share_with_partner
+              : !profile.data?.share_with_partner || !profile.data?.partner_space_enabled
                 ? 'not_shared'
                 : 'visible';
   return {
@@ -63,6 +75,7 @@ export function usePartnerState() {
     partnerId: visible ? partnerId : null,
     summaries: visible ? summaries.data : undefined,
     penalties: visible ? penalties.data : undefined,
+    windows: visible ? windows.data : undefined,
     loading: visible && (summaries.isPending || penalties.isPending),
     error: pairing.error || profile.error || (visible ? summaries.error || penalties.error : null),
     retry: () => {
@@ -71,6 +84,7 @@ export function usePartnerState() {
       if (visible) {
         void summaries.refetch();
         void penalties.refetch();
+        void windows.refetch();
       }
     },
   };

@@ -33,12 +33,39 @@ export function useRealtimeSync(userId: string) {
         void queryClient.invalidateQueries({ queryKey: ['profile'] });
         void queryClient.invalidateQueries({ queryKey: ['partner-profile'] });
       })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'performance_rewards' },
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['rewards'] });
+          void queryClient.invalidateQueries({ queryKey: ['summaries'] });
+        },
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'penalty_windows' }, () => {
+        void queryClient.invalidateQueries({ queryKey: ['windows'] });
+        if (partnerEnabled) void queryClient.invalidateQueries({ queryKey: ['partner'] });
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'personal_dare_proposals' },
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['proposals'] });
+          void queryClient.invalidateQueries({ queryKey: ['tokens'] });
+        },
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'penalty_cards' }, () => {
+        void queryClient.invalidateQueries({ queryKey: ['cards'] });
+      })
       .subscribe();
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active' && partnerEnabled) {
         void queryClient.invalidateQueries({ queryKey: ['partnership'] });
         void queryClient.invalidateQueries({ queryKey: ['partner-profile'] });
         void queryClient.invalidateQueries({ queryKey: ['partner'] });
+      }
+      if (state === 'active') {
+        for (const key of ['rewards', 'windows', 'tokens', 'proposals', 'cards'])
+          void queryClient.invalidateQueries({ queryKey: [key] });
       }
     });
     return () => {
