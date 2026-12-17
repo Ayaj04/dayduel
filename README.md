@@ -4,6 +4,8 @@ A private Android routine tracker and weekly head-to-head duel for two people. B
 
 The app is implemented and uses the configured Supabase project for real accounts. Android release APKs are built locally with the existing signing keystore; see [Local Android build and installation](docs/LOCAL_ANDROID_BUILD.md). Local credentials, build tools, and APK artifacts are excluded from Git.
 
+DayDuel 2.1 implementation and migration 012 are documented in [the 2.1 release review](docs/DAYDUEL_2_1_RELEASE.md). Apply migration 012 before installing a 2.1 build; the older checkpoints below describe earlier releases.
+
 ## Start here on this computer
 
 Dependencies are installed. A portable Node 24 runtime lives in `.tools/` because Node was not originally on PATH. The helper uses it automatically:
@@ -27,7 +29,7 @@ The web build is a development preview of the Android UI. Notification schedulin
 1. Open [Supabase Dashboard](https://supabase.com/dashboard) → **New project**. Select your organization, choose a project name and database password, select a nearby region, and create the project.
 2. Open **Authentication → Sign In / Providers → Email**. Enable email/password. Email confirmation is supported and can stay enabled: signup displays a check-email screen with a resend action, and the confirmation link finishes sign-in. See [Supabase’s email configuration](https://supabase.com/docs/guides/auth/general-configuration).
 3. Open **SQL Editor → New query**. Paste and run [001_blueprint.sql](supabase/migrations/001_blueprint.sql) once. This is the original SQL from the supplied document.
-4. Run [002_integrity.sql](supabase/migrations/002_integrity.sql), [003_api_grants.sql](supabase/migrations/003_api_grants.sql), [004_holidays_partner_space.sql](supabase/migrations/004_holidays_partner_space.sql), [005_partner_space_pin.sql](supabase/migrations/005_partner_space_pin.sql), [006_goals_dares.sql](supabase/migrations/006_goals_dares.sql), [007_profile_sharing_dares.sql](supabase/migrations/007_profile_sharing_dares.sql), [008_profile_photos.sql](supabase/migrations/008_profile_photos.sql), then [009_dare_hard_delete.sql](supabase/migrations/009_dare_hard_delete.sql), in that order. Migrations 001–008 are already applied to the connected project; do not rerun them there. Migration 009 requires review before applying live.
+4. Run migrations [002–012](supabase/migrations) in numeric order for a new project. Migrations 001–011 are already applied to the connected DayDuel project; apply only [012_partner_activity_details.sql](supabase/migrations/012_partner_activity_details.sql) there after reviewing [the 2.1 release plan](docs/DAYDUEL_2_1_RELEASE.md). Do not rerun earlier migrations.
 5. Open **Project Settings → API** (or **Connect → App Frameworks**) for the project URL, then **Project Settings → API Keys** for a **publishable** key. Existing `EXPO_PUBLIC_SUPABASE_ANON_KEY` values remain supported. **Never use the service_role or secret key in this app.**
 6. Copy the example locally and fill in the two values:
 

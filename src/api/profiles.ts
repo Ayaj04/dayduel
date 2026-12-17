@@ -12,7 +12,13 @@ export async function updateProfile(
   values: Partial<
     Pick<
       Profile,
-      'username' | 'display_name' | 'avatar_emoji' | 'bio' | 'photo_path' | 'penalty_enabled'
+      | 'username'
+      | 'display_name'
+      | 'avatar_emoji'
+      | 'bio'
+      | 'photo_path'
+      | 'penalty_enabled'
+      | 'share_activity_details'
     >
   >,
 ) {

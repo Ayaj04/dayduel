@@ -15,6 +15,7 @@ export const keys = {
   cards: (id: string) => ['cards', id] as const,
   holidays: (id: string) => ['holidays', id] as const,
   partner: (id: string) => ['partner', id] as const,
+  partnerDetails: (id: string) => ['partner-details', id] as const,
   rules: () => ['dayduel-rules'] as const,
   rewards: (id: string) => ['rewards', id] as const,
   windows: (id: string) => ['windows', id] as const,

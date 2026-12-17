@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useSegments } from 'expo-router';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { colors, font } from '../theme/tokens';
 import { Button } from './Button';
@@ -37,6 +37,8 @@ export function Screen({
   refreshing = false,
   scroll = true,
 }: PropsWithChildren<{ refresh?: () => void; refreshing?: boolean; scroll?: boolean }>) {
+  const segments = useSegments();
+  const inTabNavigator = segments[0] === '(tabs)';
   const content = scroll ? (
     <KeyboardAwareScrollView
       contentContainerStyle={styles.content}
@@ -57,11 +59,11 @@ export function Screen({
     <View style={[styles.content, { flex: 1 }]}>{children}</View>
   );
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior="padding"
-      >
+    <SafeAreaView
+      edges={inTabNavigator ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}
+      style={styles.screen}
+    >
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         {content}
       </KeyboardAvoidingView>
     </SafeAreaView>

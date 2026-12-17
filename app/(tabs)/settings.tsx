@@ -59,6 +59,10 @@ export default function Settings() {
     };
   }, [id, focused]);
   const update = async (values: Parameters<typeof updateProfile>[1]) => {
+    if (values.share_activity_details === false) {
+      await queryClient.cancelQueries({ queryKey: ['partner-details'] });
+      queryClient.removeQueries({ queryKey: ['partner-details'] });
+    }
     await updateProfile(id, values);
     await queryClient.invalidateQueries({ queryKey: keys.profile(id) });
   };
@@ -160,8 +164,26 @@ export default function Settings() {
               <T variant="h2">Your partner</T>
               <T variant="caption" color={colors.textMuted}>
                 Your active partner can see goal names, targets, aggregate progress, scores and
-                dares. Individual activity logs, notes and meal names stay private. Partner Space
-                hides these features when off.
+                dares. Partner Space hides these features when off.
+              </T>
+              <View style={layout.between}>
+                <T variant="label" style={{ flex: 1 }}>
+                  Share activity details
+                </T>
+                <Switch
+                  accessibilityLabel="Share activity details with partner"
+                  value={profile.data.share_activity_details ?? false}
+                  disabled={action.busy}
+                  trackColor={{ true: colors.primary, false: colors.border }}
+                  onValueChange={(share_activity_details) => {
+                    void action.run(() => update({ share_activity_details }));
+                  }}
+                />
+              </View>
+              <T variant="caption" color={colors.textMuted}>
+                Off by default. When on, your partner can see entry quantities and the times they
+                were logged, including past entries. Private notes and meal names stay private. Only
+                descriptions you mark for your partner are shared.
               </T>
               <Button
                 label="Pairing & invitations"

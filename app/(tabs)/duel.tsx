@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { differenceInCalendarWeeks, parseISO } from 'date-fns';
 import { Redirect } from 'expo-router';
 import { View } from 'react-native';
 import { usePartnerState } from '../../src/hooks/usePartnerState';
@@ -23,11 +24,10 @@ import { Sheet } from '../../src/components/Sheet';
 import { hasCharacterAvatar } from '../../src/avatars/catalog';
 import { CharacterSticker } from '../../src/components/CharacterSticker';
 import { colors } from '../../src/theme/tokens';
-import { Icon } from '../../src/components/Icon';
+import { PartnerGoalsSection } from '../../src/components/PartnerGoalsSection';
 export default function Duel() {
   const [offset, setOffset] = useState(0),
     [givingDate, setGivingDate] = useState<string | null>(null),
-    [selectedDate, setSelectedDate] = useState(today()),
     [personalTitle, setPersonalTitle] = useState(''),
     [personalDescription, setPersonalDescription] = useState(''),
     [selectedCard, setSelectedCard] = useState<string | null>(null),
@@ -55,7 +55,6 @@ export default function Duel() {
       window.status === 'awaiting_partner_assignment' &&
       new Date(window.assignment_deadline).getTime() > Date.now(),
   );
-  const partnerDay = (partner.summaries ?? []).find((s) => s.summary_date === selectedDate);
   const givingWindow = (partner.windows ?? []).find((w) => w.source_date === givingDate);
   const givingSummary = (partner.summaries ?? []).find((s) => s.summary_date === givingDate);
   if (profile.data && !profile.data.partner_space_enabled) return <Redirect href="/(tabs)/today" />;
@@ -194,53 +193,28 @@ export default function Duel() {
               Today’s open score is provisional and excluded from the weekly total.
             </T>
           </Card>
-          <Card>
-            <T variant="h2">Partner goals</T>
-            <T color={colors.textMuted}>
-              Goal names and aggregate progress shared with your active partner. Individual entries
-              and notes stay private.
-            </T>
-            <View style={layout.wrap}>
-              {(partner.summaries ?? []).slice(0, 7).map((day) => (
-                <Button
-                  key={day.summary_date}
-                  label={prettyDate(day.summary_date, 'd MMM')}
-                  variant={selectedDate === day.summary_date ? 'primary' : 'secondary'}
-                  onPress={() => setSelectedDate(day.summary_date)}
-                />
-              ))}
-            </View>
-            {partnerDay ? (
-              <>
-                <T variant="label">
-                  {partnerDay.is_closed ? 'Final' : 'In progress'} · {partnerDay.points} points ·{' '}
-                  {partnerDay.goals_met}/{partnerDay.goals_total} goals ·{' '}
-                  {partnerDay.goals_total
-                    ? Math.round((100 * partnerDay.goals_met) / partnerDay.goals_total)
-                    : 0}
-                  % complete
-                </T>
-                {partnerDay.breakdown.map((goal) => (
-                  <View key={goal.activity_id} style={{ gap: 2 }}>
-                    <View style={layout.row}>
-                      <Icon name={goal.category} size={18} color={colors.primaryLight} />
-                      <T variant="label">{goal.name}</T>
-                    </View>
-                    <T variant="caption" color={goal.met ? colors.success : colors.textMuted}>
-                      {goal.value} / {goal.target} {goal.unit} ·{' '}
-                      {goal.progress_percent ?? (goal.met ? 100 : 0)}% ·{' '}
-                      {(goal.status ?? (goal.met ? 'completed' : 'in progress')).replaceAll(
-                        '_',
-                        ' ',
-                      )}
-                    </T>
-                  </View>
-                ))}
-              </>
-            ) : (
-              <T color={colors.textMuted}>No shared goal summary for this day yet.</T>
-            )}
-          </Card>
+          {partner.profile ? (
+            <PartnerGoalsSection
+              key={start}
+              viewerId={id}
+              partner={partner.profile}
+              summaries={partner.summaries ?? []}
+              start={start}
+              onWeekChange={(week) =>
+                setOffset(
+                  Math.max(
+                    -8,
+                    Math.min(
+                      0,
+                      differenceInCalendarWeeks(parseISO(week), parseISO(weekStart(today())), {
+                        weekStartsOn: 1,
+                      }),
+                    ),
+                  ),
+                )
+              }
+            />
+          ) : null}
           {assignable.length ? (
             <Card>
               <T variant="h2">Choose your partner’s dare</T>

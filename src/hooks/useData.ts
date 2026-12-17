@@ -66,8 +66,16 @@ export function useAddLog() {
       value: number;
       source?: 'manual' | 'timer';
       note?: string;
+      partnerDescription?: string;
     }) => {
-      await addLog(id, input.activityId, input.value, input.source, input.note);
+      await addLog(
+        id,
+        input.activityId,
+        input.value,
+        input.source,
+        input.note,
+        input.partnerDescription,
+      );
       await refreshScores(id);
     },
   });

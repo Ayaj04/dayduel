@@ -12,6 +12,7 @@ export function useRealtimeSync(userId: string) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_summaries' }, () => {
         void queryClient.invalidateQueries({ queryKey: ['summaries'] });
         if (partnerEnabled) void queryClient.invalidateQueries({ queryKey: ['partner'] });
+        if (partnerEnabled) void queryClient.invalidateQueries({ queryKey: ['partner-details'] });
       })
       // DELETE payloads can contain only a primary key. Refetch by query key;
       // never infer ownership or partner identity from the old row.
@@ -22,12 +23,15 @@ export function useRealtimeSync(userId: string) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'partnerships' }, () => {
         void queryClient.invalidateQueries({ queryKey: ['partnership'] });
         queryClient.removeQueries({ queryKey: ['partner'] });
+        queryClient.removeQueries({ queryKey: ['partner-details'] });
         void queryClient.invalidateQueries({ queryKey: ['partner-profile'] });
         void queryClient.invalidateQueries({ queryKey: ['cards'] });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
         void queryClient.cancelQueries({ queryKey: ['partner'] });
         queryClient.removeQueries({ queryKey: ['partner'] });
+        void queryClient.cancelQueries({ queryKey: ['partner-details'] });
+        queryClient.removeQueries({ queryKey: ['partner-details'] });
         void queryClient.cancelQueries({ queryKey: ['partner-profile'] });
         queryClient.removeQueries({ queryKey: ['partner-profile'] });
         void queryClient.invalidateQueries({ queryKey: ['profile'] });
@@ -62,6 +66,7 @@ export function useRealtimeSync(userId: string) {
         void queryClient.invalidateQueries({ queryKey: ['partnership'] });
         void queryClient.invalidateQueries({ queryKey: ['partner-profile'] });
         void queryClient.invalidateQueries({ queryKey: ['partner'] });
+        void queryClient.invalidateQueries({ queryKey: ['partner-details'] });
       }
       if (state === 'active') {
         for (const key of ['rewards', 'windows', 'tokens', 'proposals', 'cards'])

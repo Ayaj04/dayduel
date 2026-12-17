@@ -3,6 +3,10 @@ import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { format, parseISO } from 'date-fns';
 import { useActivities, useDeleteLog, useLogs } from '../../src/hooks/useData';
+import { refreshScores } from '../../src/hooks/useData';
+import { useProfile } from '../../src/hooks/useProfile';
+import { useUserId } from '../../src/hooks/useSession';
+import { updatePartnerDescription } from '../../src/api/logs';
 import { useAction } from '../../src/hooks/useAction';
 import {
   Screen,
@@ -12,6 +16,7 @@ import {
   EmptyState,
   ErrorState,
   Loading,
+  Field,
   layout,
 } from '../../src/components/ui';
 import { Button } from '../../src/components/Button';
@@ -19,11 +24,15 @@ import { Sheet } from '../../src/components/Sheet';
 import { colors } from '../../src/theme/tokens';
 export default function ActivityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
+    userId = useUserId(),
+    profile = useProfile(),
     activities = useActivities(),
     logs = useLogs(),
     remove = useDeleteLog(),
     action = useAction();
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [sharingLog, setSharingLog] = useState<string | null>(null);
+  const [sharedDescription, setSharedDescription] = useState('');
   const activity = activities.data?.find((a) => a.id === id),
     entries = logs.data?.filter((l) => l.activity_id === id) ?? [];
   return (
@@ -82,6 +91,20 @@ export default function ActivityDetail() {
                   />
                 </View>
                 {log.note ? <T color={colors.textMuted}>{log.note}</T> : null}
+                {profile.data?.share_activity_details ? (
+                  <Button
+                    label={
+                      log.partner_description
+                        ? 'Edit partner description'
+                        : 'Add partner description'
+                    }
+                    variant="secondary"
+                    onPress={() => {
+                      setSharingLog(log.id);
+                      setSharedDescription(log.partner_description ?? '');
+                    }}
+                  />
+                ) : null}
               </Card>
             ))
           ) : (
@@ -103,6 +126,35 @@ export default function ActivityDetail() {
               if (deleting) await remove.mutateAsync(deleting);
               setDeleting(null);
             }, 'Entry removed.');
+          }}
+        />
+      </Sheet>
+      <Sheet
+        visible={!!sharingLog}
+        title="Description for your partner"
+        onClose={() => setSharingLog(null)}
+      >
+        <T color={colors.textMuted}>
+          Only the text below is shared. Your private note or meal name is never copied
+          automatically. Clear the text to remove a previously shared description.
+        </T>
+        <Field
+          label="Shared description"
+          value={sharedDescription}
+          onChangeText={setSharedDescription}
+          maxLength={500}
+          multiline
+        />
+        <Button
+          label="Save shared description"
+          loading={action.busy}
+          onPress={() => {
+            void action.run(async () => {
+              if (!sharingLog) return;
+              await updatePartnerDescription(sharingLog, userId, sharedDescription);
+              await refreshScores(userId);
+              setSharingLog(null);
+            }, 'Partner description updated.');
           }}
         />
       </Sheet>

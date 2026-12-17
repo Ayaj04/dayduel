@@ -12,6 +12,8 @@ export async function changePartnerSpace(userId: string, enabled: boolean, pin?:
     await queryClient.cancelQueries({ queryKey: ['partner-profile'] });
     await queryClient.cancelQueries({ queryKey: ['partnership'] });
     queryClient.removeQueries({ queryKey: ['partner'] });
+    await queryClient.cancelQueries({ queryKey: ['partner-details'] });
+    queryClient.removeQueries({ queryKey: ['partner-details'] });
     queryClient.removeQueries({ queryKey: ['partner-profile'] });
     queryClient.removeQueries({ queryKey: ['partnership'] });
     await queryClient.cancelQueries({ queryKey: keys.cards(userId) });

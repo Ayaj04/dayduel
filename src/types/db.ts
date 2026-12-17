@@ -25,6 +25,7 @@ export interface Profile {
   photo_path: string | null;
   timezone: string;
   share_with_partner: boolean;
+  share_activity_details?: boolean;
   penalty_enabled: boolean;
   partner_space_enabled: boolean;
   last_closed_date: string | null;
@@ -50,8 +51,21 @@ export interface Log {
   log_date: string;
   value: number;
   note: string | null;
+  partner_description?: string | null;
   source: 'manual' | 'timer';
   created_at: string;
+}
+export interface PartnerGoalDetails {
+  session_count: number;
+  has_more: boolean;
+  target_logged_at: string | null;
+  entries: {
+    id: string;
+    logged_at: string;
+    value: number;
+    source: 'manual' | 'timer';
+    description: string | null;
+  }[];
 }
 export interface Breakdown {
   activity_id: string;
@@ -223,6 +237,16 @@ export interface Database {
     };
     Views: { [_ in never]: never };
     Functions: {
+      partner_goal_details: {
+        Args: {
+          p_owner: string;
+          p_date: string;
+          p_activity: string;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: PartnerGoalDetails;
+      };
       create_invite: { Args: Record<string, never>; Returns: string };
       redeem_invite: { Args: { p_code: string }; Returns: undefined };
       end_partnership: { Args: Record<string, never>; Returns: undefined };

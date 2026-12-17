@@ -51,6 +51,7 @@ export default function Today() {
     [custom, setCustom] = useState<Activity | null>(null),
     [value, setValue] = useState(''),
     [mealName, setMealName] = useState(''),
+    [partnerDescription, setPartnerDescription] = useState(''),
     [showLogPicker, setShowLogPicker] = useState(false),
     [refreshing, setRefreshing] = useState(false),
     [celebrate, setCelebrate] = useState(false);
@@ -367,6 +368,16 @@ export default function Today() {
                 placeholder="e.g. Vegetable rice bowl"
               />
             ) : null}
+            {profile.data?.share_activity_details ? (
+              <Field
+                label="Description for partner (optional)"
+                value={partnerDescription}
+                onChangeText={setPartnerDescription}
+                maxLength={500}
+                placeholder="Only this text will be shared"
+                multiline
+              />
+            ) : null}
             <T variant="caption" color={colors.textMuted}>
               This adds to today’s total. Edit or delete entries from the goal’s detail view.
             </T>
@@ -380,8 +391,12 @@ export default function Today() {
                     activityId: custom.id,
                     value: amount,
                     note: custom.category === 'food' ? mealName.trim() : undefined,
+                    partnerDescription: profile.data?.share_activity_details
+                      ? partnerDescription
+                      : undefined,
                   });
                   setCustom(null);
+                  setPartnerDescription('');
                 }, 'Progress logged!');
               }}
             />
@@ -406,6 +421,7 @@ export default function Today() {
                   } else {
                     setValue(activity.category === 'food' && activity.unit === 'count' ? '1' : '');
                     setMealName('');
+                    setPartnerDescription('');
                     setCustom(activity);
                   }
                 }}

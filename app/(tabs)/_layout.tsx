@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../src/components/Icon';
 import { colors, font } from '../../src/theme/tokens';
 import { useProfile } from '../../src/hooks/useProfile';
@@ -12,6 +13,7 @@ const tabs: { name: string; title: string; icon: IconName }[] = [
 ];
 export default function TabLayout() {
   const partnerEnabled = useProfile().data?.partner_space_enabled ?? false;
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
@@ -22,10 +24,14 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.background,
           borderTopColor: colors.border,
-          minHeight: 76,
-          paddingTop: 9,
+          // Expo Router's tab bar uses a fixed 49dp base; our larger icon and
+          // label need a larger base while retaining the device's real inset.
+          height: 72 + bottom,
+          paddingTop: 8,
+          paddingBottom: bottom,
         },
-        tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 12, marginBottom: 6 },
+        tabBarItemStyle: { minHeight: 56 },
+        tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 12, marginBottom: 0 },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >

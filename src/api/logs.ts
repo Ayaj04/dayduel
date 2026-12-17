@@ -17,6 +17,7 @@ export async function addLog(
   value: number,
   source: 'manual' | 'timer' = 'manual',
   note?: string,
+  partnerDescription?: string,
 ) {
   logValueSchema.parse(value);
   const { error } = await supabase.from('logs').insert({
@@ -26,7 +27,19 @@ export async function addLog(
     value,
     source,
     note: note?.trim() || null,
+    partner_description: partnerDescription?.trim() || null,
   });
+  if (error) throw error;
+}
+export async function updatePartnerDescription(id: string, userId: string, description: string) {
+  const { error } = await supabase
+    .from('logs')
+    .update({
+      partner_description: description.trim() || null,
+    })
+    .eq('id', id)
+    .eq('user_id', userId)
+    .eq('log_date', today());
   if (error) throw error;
 }
 export async function deleteLog(id: string, userId: string) {

@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { getPartnership } from '../api/partnership';
 import { getProfile } from '../api/profiles';
-import { getSummaries } from '../api/summaries';
+import { getPartnerSummaries } from '../api/summaries';
 import { getPenalties } from '../api/penalties';
 import { getWindows } from '../api/dayduel2';
-import { keys } from '../lib/query';
+import { keys, queryClient } from '../lib/query';
 import { canViewPartnerStats } from '../lib/partnerVisibility';
 import { useUserId } from './useSession';
 import { useProfile } from './useProfile';
@@ -28,15 +29,24 @@ export function usePartnerState() {
     queryFn: ({ signal }) => getProfile(partnerId!, signal),
     enabled: enabled && !!partnerId,
     staleTime: 0,
+    // RLS may suppress a Realtime event when the owner turns Partner Space off.
+    // A foreground refresh bounds how long an already open screen can show stale consent.
+    refetchInterval: 10_000,
   });
   const visible = canViewPartnerStats(
     enabled,
     !!partnerId,
     !!profile.data?.share_with_partner && !!profile.data?.partner_space_enabled,
   );
+  useEffect(() => {
+    if (!visible) {
+      void queryClient.cancelQueries({ queryKey: keys.partnerDetails(id) });
+      queryClient.removeQueries({ queryKey: keys.partnerDetails(id) });
+    }
+  }, [id, visible]);
   const summaries = useQuery({
     queryKey: [...keys.partner(id), partnerId, 'summaries'],
-    queryFn: ({ signal }) => getSummaries(partnerId!, signal),
+    queryFn: ({ signal }) => getPartnerSummaries(partnerId!, signal),
     enabled: visible,
     gcTime: 0,
   });
