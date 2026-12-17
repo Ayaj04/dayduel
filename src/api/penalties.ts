@@ -1,15 +1,25 @@
 import { supabase } from '../lib/supabase';
-import type { DareCategory } from '../types/db';
+import type { DareCategory, Penalty } from '../types/db';
 export async function getPenalties(userId: string, signal?: AbortSignal) {
-  let query = supabase
-    .from('user_penalties')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-  if (signal) query = query.abortSignal(signal);
-  const { data, error } = await query;
-  if (error) throw error;
-  return data;
+  const pageSize = 500;
+  const all: Penalty[] = [];
+  // Supabase caps one response. Read every page so all-time partner counts
+  // agree with the visible assigned snapshots, including long-lived accounts.
+  for (let start = 0; ; start += pageSize) {
+    let query = supabase
+      .from('user_penalties')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(start, start + pageSize - 1);
+    if (signal) query = query.abortSignal(signal);
+    const { data, error } = await query;
+    if (error) throw error;
+    all.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return all;
 }
 export async function getHiddenCardIds(userId: string) {
   const { data, error } = await supabase

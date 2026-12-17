@@ -86,6 +86,7 @@ The 1.0.2 keyboard layout update and its required physical Android checks are do
 - Each time-based goal may have its target or tracking unit changed twice per calendar month. Its initial creation is free. The database enforces this limit using the profile timezone, starting with migration 006.
 - Foreground/startup day closing in order, midnight rollover while open, immutable closed summaries, streaks, a calendar, lifetime history, eight weekly bars, and study-hour totals.
 - Pending/completed dares, overdue styling, one-time reveal animation, shared system/custom card pool, permanent deletion of owned assigned dares and custom cards, and per-user removal of predefined cards. Removed predefined cards are excluded from future automatic assignments; already assigned dares keep their saved details.
+- A read-only Partner Dares section shows authorized assigned snapshots, Pending/Completed/Expired filters, counts, assignment sources, and separate days awaiting assignment. It disappears when Partner Space is off. No Poke or remote push service is used.
 - The Dares screen has a prominent Create dare button and deletion for your own cards. In the Duel screen, a partner can replace one pending automatic dare with a chosen card after a shared, closed missed day; the partner cannot add a second dare for that day.
 - Up to three scheduled holidays per month, declared at least one day early. Holidays pause goals, points, and dares while preserving the streak.
 - Email password reset from sign-in or Settings. The email link opens a new-password screen.
@@ -126,7 +127,7 @@ npx expo-doctor
 npm run export:android
 ```
 
-The test suite includes pure scoring/date checks and real SQL/RLS integration checks in PGlite (Postgres compiled to WASM). The latter stubs Supabase’s `auth.uid()`/roles and runs all nine migrations with their actual API grants. It verifies onboarding, points, holidays, Partner Space PIN enforcement and lockout, time-goal change limits, partner dare replacement, day close idempotency, dare snapshots and owner-only hard deletion, invite rules, mandatory sharing, private profile photos, removed dare cards, raw-log isolation, and anonymous/destructive access denial. It is not a replacement for a live two-device Supabase/Realtime test.
+The test suite includes pure scoring/date checks and real SQL/RLS integration checks in PGlite (Postgres compiled to WASM). The latter stubs Supabase’s `auth.uid()`/roles and runs the applicable migrations with their actual API grants. It verifies onboarding, points, holidays, Partner Space PIN enforcement and lockout, time-goal change limits, partner dare replacement and read-only tracking, day close idempotency, dare snapshots and owner-only hard deletion, invite rules, mandatory sharing, private profile photos, removed dare cards, raw-log isolation, and anonymous/destructive access denial. It is not a replacement for a live two-device Supabase/Realtime test.
 
 Verified on 7 December 2026: strict typecheck passed; all 20 unit/database tests passed; Expo dependency versions matched SDK 58; Android/Hermes production export passed. Expo Doctor passed 19 of 20 checks, with only the Git-repository check described below remaining. Playwright with installed Chrome verified sign-in, sign-up validation, four-step onboarding, quick/custom logs and deletion, history breakdown, dare completion/custom cards, invite creation/redemption, locked partner queries, goal creation and boolean toggling, timer persistence after reload, sub-minute discard, edited timer saves, sign-out, and the unconfigured setup screen. The final browser run reported no console errors or unexpected API calls.
 
@@ -140,7 +141,7 @@ Existing project advisories remain outside these client Auth changes: [leaked-pa
 
 ## End-to-end checklist for both phones
 
-Database review (15 December 2026): migrations 001–008 are applied to the connected Supabase project. Migration 009 is prepared and tested locally but has not been applied live. Real email delivery, profile photo selection on Android, the Android deep link, and the new signed-in screens still require a device test.
+Database review (17 December 2026): migrations 001–011 are applied to the connected Supabase project. Migration 012 is prepared and tested locally but has not been applied live. The read-only Partner Dares section uses the existing 2.0 dare policies and needs no additional migration. Real email delivery, profile photo selection on Android, the Android deep link, and the new signed-in screens still require a device test.
 
 The signed local APK has been built and installed on one phone. Configure Auth email redirects and production email delivery, then execute the two-phone checklist below. The six-digit Partner Space PIN, reminder delivery, app-kill timer recovery, and live partner Realtime still require Android verification.
 

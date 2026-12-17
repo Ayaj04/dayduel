@@ -9,7 +9,7 @@ import { keys, queryClient } from '../lib/query';
 import { canViewPartnerStats } from '../lib/partnerVisibility';
 import { useUserId } from './useSession';
 import { useProfile } from './useProfile';
-export function usePartnerState() {
+export function usePartnerState({ includeSummaries = true }: { includeSummaries?: boolean } = {}) {
   const id = useUserId(),
     enabled = useProfile().data?.partner_space_enabled ?? false;
   const pairing = useQuery({
@@ -40,6 +40,8 @@ export function usePartnerState() {
   );
   useEffect(() => {
     if (!visible) {
+      void queryClient.cancelQueries({ queryKey: keys.partner(id) });
+      queryClient.removeQueries({ queryKey: keys.partner(id) });
       void queryClient.cancelQueries({ queryKey: keys.partnerDetails(id) });
       queryClient.removeQueries({ queryKey: keys.partnerDetails(id) });
     }
@@ -47,7 +49,7 @@ export function usePartnerState() {
   const summaries = useQuery({
     queryKey: [...keys.partner(id), partnerId, 'summaries'],
     queryFn: ({ signal }) => getPartnerSummaries(partnerId!, signal),
-    enabled: visible,
+    enabled: visible && includeSummaries,
     gcTime: 0,
   });
   const penalties = useQuery({
@@ -86,13 +88,16 @@ export function usePartnerState() {
     summaries: visible ? summaries.data : undefined,
     penalties: visible ? penalties.data : undefined,
     windows: visible ? windows.data : undefined,
-    loading: visible && (summaries.isPending || penalties.isPending),
-    error: pairing.error || profile.error || (visible ? summaries.error || penalties.error : null),
+    loading: visible && ((includeSummaries && summaries.isPending) || penalties.isPending),
+    error:
+      pairing.error ||
+      profile.error ||
+      (visible ? (includeSummaries && summaries.error) || penalties.error || windows.error : null),
     retry: () => {
       void pairing.refetch();
       if (partnerId) void profile.refetch();
       if (visible) {
-        void summaries.refetch();
+        if (includeSummaries) void summaries.refetch();
         void penalties.refetch();
         void windows.refetch();
       }

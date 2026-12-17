@@ -433,6 +433,77 @@ test(
           );
         },
       );
+      await t.test(
+        'partner dare snapshots are read-only and obey live sharing and hard deletion',
+        async () => {
+          await login(A);
+          const assigned = await db.query<{ id: string; title: string; assignment_source: string }>(
+            'select id,title,assignment_source from user_penalties where user_id=$1 order by source_date',
+            [B],
+          );
+          assert.equal(assigned.rows.length, 2);
+          assert.deepEqual(
+            new Set(assigned.rows.map((row) => row.assignment_source)),
+            new Set(['automatic', 'partner_pool_selection']),
+          );
+          const chosen = assigned.rows.find(
+            (row) => row.assignment_source === 'partner_pool_selection',
+          )!;
+          assert.equal(chosen.title, 'Read one poem');
+          assert.equal(
+            (
+              await db.query('update user_penalties set status=$1 where id=$2 returning id', [
+                'done',
+                chosen.id,
+              ])
+            ).rows.length,
+            0,
+          );
+          assert.equal(
+            (await db.query('delete from user_penalties where id=$1 returning id', [chosen.id]))
+              .rows.length,
+            0,
+          );
+          await login(C);
+          assert.equal(
+            (await db.query('select id from user_penalties where user_id=$1', [B])).rows.length,
+            0,
+          );
+          await db.exec('reset role');
+          await db.query('update profiles set partner_space_enabled=false where id=$1', [B]);
+          await login(A);
+          assert.equal(
+            (await db.query('select id from user_penalties where user_id=$1', [B])).rows.length,
+            0,
+          );
+          await db.exec('reset role');
+          await db.query('update profiles set partner_space_enabled=true where id=$1', [B]);
+          await login(A);
+          assert.equal(
+            (await db.query('select id from user_penalties where user_id=$1', [B])).rows.length,
+            2,
+          );
+          await login(B);
+          await db.query('update user_penalties set status=$1,completed_at=now() where id=$2', [
+            'done',
+            chosen.id,
+          ]);
+          await login(A);
+          assert.equal(
+            await scalar<string>('select status as value from user_penalties where id=$1', [
+              chosen.id,
+            ]),
+            'done',
+          );
+          await login(B);
+          await db.query('delete from user_penalties where id=$1', [chosen.id]);
+          await login(A);
+          assert.equal(
+            (await db.query('select id from user_penalties where id=$1', [chosen.id])).rows.length,
+            0,
+          );
+        },
+      );
       await t.test('unclaimed excellent reward falls back to five XP exactly once', async () => {
         await login(C);
         for (const [name, amount] of [

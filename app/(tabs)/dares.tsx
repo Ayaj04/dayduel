@@ -30,6 +30,7 @@ import {
 } from '../../src/components/ui';
 import { Button } from '../../src/components/Button';
 import { DareCard } from '../../src/components/DareCard';
+import { PartnerDares } from '../../src/components/PartnerDares';
 import { CharacterSticker } from '../../src/components/CharacterSticker';
 import { hasCharacterAvatar } from '../../src/avatars/catalog';
 import { Sheet } from '../../src/components/Sheet';
@@ -38,7 +39,7 @@ import type { DareCategory, Penalty, PenaltyCard } from '../../src/types/db';
 import { useDayDuel2 } from '../../src/hooks/useDayDuel2';
 import { respondPersonalDare } from '../../src/api/dayduel2';
 export default function Dares() {
-  const [tab, setTab] = useState<'pending' | 'done' | 'pool'>('pending'),
+  const [tab, setTab] = useState<'pending' | 'done' | 'pool' | 'partner'>('pending'),
     [create, setCreate] = useState(false),
     [title, setTitle] = useState(''),
     [description, setDescription] = useState(''),
@@ -92,6 +93,9 @@ export default function Dares() {
     void AsyncStorage.setItem(`seen-dares:${id}`, JSON.stringify(next)).catch(() => {});
   };
   const filtered = penalties.data?.filter((p) => p.status === tab) ?? [];
+  useEffect(() => {
+    if (profile.data && !profile.data.partner_space_enabled && tab === 'partner') setTab('pending');
+  }, [profile.data?.partner_space_enabled, tab]);
   return (
     <>
       <Screen>
@@ -99,7 +103,29 @@ export default function Dares() {
           title="A little accountability"
           subtitle="Miss a goal. Take a dare. Come back stronger."
         />
-        {hasCharacterAvatar(profile.data?.avatar_emoji) ? (
+        <View style={layout.row}>
+          <Button
+            label="My Dares"
+            variant={tab === 'pending' || tab === 'done' ? 'primary' : 'secondary'}
+            style={{ flex: 1 }}
+            onPress={() => setTab('pending')}
+          />
+          {profile.data?.partner_space_enabled ? (
+            <Button
+              label="Partner Dares"
+              variant={tab === 'partner' ? 'primary' : 'secondary'}
+              style={{ flex: 1 }}
+              onPress={() => setTab('partner')}
+            />
+          ) : null}
+          <Button
+            label="Dare Pool"
+            variant={tab === 'pool' ? 'primary' : 'secondary'}
+            style={{ flex: 1 }}
+            onPress={() => setTab('pool')}
+          />
+        </View>
+        {tab !== 'partner' && tab !== 'pool' && hasCharacterAvatar(profile.data?.avatar_emoji) ? (
           <Card style={{ borderColor: colors.primary, backgroundColor: colors.surfaceHigh }}>
             <View style={layout.row}>
               <CharacterSticker
@@ -118,89 +144,103 @@ export default function Dares() {
             </View>
           </Card>
         ) : null}
-        <Button
-          label="Create dare"
-          icon="plus"
-          onPress={() => {
-            setTitle('');
-            setDescription('');
-            setShared(false);
-            setEditing(null);
-            setCreate(true);
-          }}
-        />
-        <Card>
-          <T variant="h2">Dare Choice Tokens</T>
-          <T color={colors.textMuted}>
-            {v2.availableTokens.length} available · up to {v2.rules.data?.token_cap ?? 3} saved
-          </T>
-          <T variant="caption" color={colors.textMuted}>
-            Earn one after an excellent day, then use it to propose a personal dare when your
-            partner has an incomplete day.
-          </T>
-        </Card>
-        {v2.proposals.data
-          ?.filter((p) => p.recipient_id === id && p.status === 'pending')
-          .map((proposal) => (
-            <Card key={proposal.id}>
-              <T variant="h2">Your partner proposed a dare</T>
-              <T variant="label">{proposal.title}</T>
-              {proposal.description ? <T color={colors.textMuted}>{proposal.description}</T> : null}
-              <T variant="caption" color={colors.textMuted}>
-                For your incomplete day on {proposal.source_date}. You can decline and the normal
-                assignment window will continue.
-              </T>
+        {tab === 'pool' ? (
+          <Button
+            label="Create dare"
+            icon="plus"
+            onPress={() => {
+              setTitle('');
+              setDescription('');
+              setShared(false);
+              setEditing(null);
+              setCreate(true);
+            }}
+          />
+        ) : null}
+        {tab !== 'partner' && tab !== 'pool' ? (
+          <Card>
+            <T variant="h2">Dare Choice Tokens</T>
+            <T color={colors.textMuted}>
+              {v2.availableTokens.length} available · up to {v2.rules.data?.token_cap ?? 3} saved
+            </T>
+            <T variant="caption" color={colors.textMuted}>
+              Earn one after an excellent day, then use it to propose a personal dare when your
+              partner has an incomplete day.
+            </T>
+          </Card>
+        ) : null}
+        {tab !== 'partner' && tab !== 'pool'
+          ? v2.proposals.data
+              ?.filter((p) => p.recipient_id === id && p.status === 'pending')
+              .map((proposal) => (
+                <Card key={proposal.id}>
+                  <T variant="h2">Your partner proposed a dare</T>
+                  <T variant="label">{proposal.title}</T>
+                  {proposal.description ? (
+                    <T color={colors.textMuted}>{proposal.description}</T>
+                  ) : null}
+                  <T variant="caption" color={colors.textMuted}>
+                    For your incomplete day on {proposal.source_date}. You can decline and the
+                    normal assignment window will continue.
+                  </T>
+                  <Button
+                    label="Accept dare"
+                    loading={action.busy}
+                    onPress={() => {
+                      void action.run(async () => {
+                        await respondPersonalDare(proposal.id, true);
+                        await Promise.all([
+                          queryClient.invalidateQueries({ queryKey: keys.proposals(id) }),
+                          queryClient.invalidateQueries({ queryKey: keys.penalties(id) }),
+                          queryClient.invalidateQueries({ queryKey: keys.windows(id) }),
+                        ]);
+                      }, 'Personal dare accepted.');
+                    }}
+                  />
+                  <Button
+                    label="Decline"
+                    variant="secondary"
+                    loading={action.busy}
+                    onPress={() => {
+                      void action.run(async () => {
+                        await respondPersonalDare(proposal.id, false);
+                        await queryClient.invalidateQueries({ queryKey: keys.proposals(id) });
+                      }, 'Proposal declined.');
+                    }}
+                  />
+                </Card>
+              ))
+          : null}
+        {tab !== 'partner' && tab !== 'pool'
+          ? v2.windows.data
+              ?.filter((w) => w.status === 'awaiting_partner_assignment')
+              .map((window) => (
+                <Card key={window.source_date}>
+                  <T variant="h2">Dare pending for {window.source_date}</T>
+                  <T color={colors.textMuted}>
+                    Your partner may choose one until{' '}
+                    {new Date(window.assignment_deadline).toLocaleString()}. The system will choose
+                    after that.
+                  </T>
+                </Card>
+              ))
+          : null}
+        {tab === 'pending' || tab === 'done' ? (
+          <View style={layout.row}>
+            {(['pending', 'done'] as const).map((t) => (
               <Button
-                label="Accept dare"
-                loading={action.busy}
-                onPress={() => {
-                  void action.run(async () => {
-                    await respondPersonalDare(proposal.id, true);
-                    await Promise.all([
-                      queryClient.invalidateQueries({ queryKey: keys.proposals(id) }),
-                      queryClient.invalidateQueries({ queryKey: keys.penalties(id) }),
-                      queryClient.invalidateQueries({ queryKey: keys.windows(id) }),
-                    ]);
-                  }, 'Personal dare accepted.');
-                }}
+                key={t}
+                label={t === 'pending' ? 'Pending' : 'Completed'}
+                variant={tab === t ? 'primary' : 'secondary'}
+                style={{ flex: 1 }}
+                onPress={() => setTab(t)}
               />
-              <Button
-                label="Decline"
-                variant="secondary"
-                loading={action.busy}
-                onPress={() => {
-                  void action.run(async () => {
-                    await respondPersonalDare(proposal.id, false);
-                    await queryClient.invalidateQueries({ queryKey: keys.proposals(id) });
-                  }, 'Proposal declined.');
-                }}
-              />
-            </Card>
-          ))}
-        {v2.windows.data
-          ?.filter((w) => w.status === 'awaiting_partner_assignment')
-          .map((window) => (
-            <Card key={window.source_date}>
-              <T variant="h2">Dare pending for {window.source_date}</T>
-              <T color={colors.textMuted}>
-                Your partner may choose one until{' '}
-                {new Date(window.assignment_deadline).toLocaleString()}. The system will choose
-                after that.
-              </T>
-            </Card>
-          ))}
-        <View style={layout.row}>
-          {(['pending', 'done', 'pool'] as const).map((t) => (
-            <Button
-              key={t}
-              label={t === 'pool' ? 'Card pool' : t === 'pending' ? 'Pending' : 'Done'}
-              variant={tab === t ? 'primary' : 'secondary'}
-              style={{ flex: 1 }}
-              onPress={() => setTab(t)}
-            />
-          ))}
-        </View>
-        {tab !== 'pool' ? (
+            ))}
+          </View>
+        ) : null}
+        {tab === 'partner' ? (
+          <PartnerDares cards={cards.data} />
+        ) : tab !== 'pool' ? (
           penalties.isPending ? (
             <Loading />
           ) : penalties.error ? (
