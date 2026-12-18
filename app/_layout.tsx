@@ -22,9 +22,9 @@ import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
 import { colors } from '../src/theme/tokens';
 
-function LiveServices({ userId }: { userId: string }) {
+function LiveServices({ userId, pathname }: { userId: string; pathname: string }) {
   useDayCloser(userId);
-  useRealtimeSync(userId);
+  useRealtimeSync(userId, pathname);
   useEffect(() => {
     let active = true;
     void loadReminders()
@@ -105,7 +105,7 @@ function SessionGate() {
   return (
     <>
       {onboarded && !emailRoute ? (
-        <LiveServices key={session.user.id} userId={session.user.id} />
+        <LiveServices key={session.user.id} userId={session.user.id} pathname={pathname} />
       ) : null}
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}

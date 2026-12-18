@@ -107,6 +107,12 @@ export interface Summary {
   breakdown: Breakdown[];
   updated_at: string;
 }
+export interface HistoryOverview {
+  current_streak: number;
+  best_streak: number;
+  excellent_days: number;
+  bonus_xp: number;
+}
 export interface Partnership {
   id: string;
   requester_id: string;
@@ -237,6 +243,17 @@ export interface Database {
     };
     Views: { [_ in never]: never };
     Functions: {
+      history_overview: { Args: { p_today: string }; Returns: HistoryOverview };
+      report_diagnostic: {
+        Args: {
+          p_module: string;
+          p_operation: string;
+          p_error_code: string;
+          p_severity: string;
+          p_app_version: string;
+        };
+        Returns: undefined;
+      };
       partner_goal_details: {
         Args: {
           p_owner: string;

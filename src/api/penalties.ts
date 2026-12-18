@@ -21,19 +21,51 @@ export async function getPenalties(userId: string, signal?: AbortSignal) {
   }
   return all;
 }
-export async function getHiddenCardIds(userId: string) {
-  const { data, error } = await supabase
+export async function getPendingPenaltyCount(userId: string, signal?: AbortSignal) {
+  let query = supabase
+    .from('user_penalties')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('status', 'pending');
+  if (signal) query = query.abortSignal(signal);
+  const { count, error } = await query;
+  if (error) throw error;
+  return count ?? 0;
+}
+export async function getOwnPenalties(
+  userId: string,
+  status: 'pending' | 'done',
+  limit: number,
+  signal?: AbortSignal,
+) {
+  let query = supabase
+    .from('user_penalties')
+    .select('id,user_id,card_id,title,description,source_date,due_date,status,completed_at,created_at,assigned_by,assignment_source')
+    .eq('user_id', userId)
+    .eq('status', status)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+export async function getHiddenCardIds(userId: string, signal?: AbortSignal) {
+  let query = supabase
     .from('hidden_penalty_cards')
     .select('card_id')
     .eq('user_id', userId);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error && (error.code === '42P01' || error.code === 'PGRST205')) return [];
   if (error) throw error;
   return data.map((row) => row.card_id);
 }
-export async function getCards(userId: string, includePartner: boolean) {
+export async function getCards(userId: string, includePartner: boolean, signal?: AbortSignal) {
   let cardQuery = supabase.from('penalty_cards').select('*').order('created_at');
   if (!includePartner) cardQuery = cardQuery.or(`is_system.eq.true,created_by.eq.${userId}`);
-  const [cards, hiddenIds] = await Promise.all([cardQuery, getHiddenCardIds(userId)]);
+  if (signal) cardQuery = cardQuery.abortSignal(signal);
+  const [cards, hiddenIds] = await Promise.all([cardQuery, getHiddenCardIds(userId, signal)]);
   if (cards.error) throw cards.error;
   const hidden = new Set(hiddenIds);
   return cards.data.filter((card) => !hidden.has(card.id));

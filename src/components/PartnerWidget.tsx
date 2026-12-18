@@ -8,9 +8,9 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { ProfilePortrait } from './ProfilePortrait';
 import { colors } from '../theme/tokens';
-export function PartnerWidget() {
-  const partner = usePartnerState(),
-    { summary } = useTodaySummary();
+export function PartnerWidget({ active = true }: { active?: boolean }) {
+  const partner = usePartnerState({ active, summaryRange: 'today', includePenalties: false, includeWindows: false }),
+    { summary } = useTodaySummary(active);
   if (partner.state === 'disabled') return null;
   if (partner.state === 'loading' || partner.loading) return <Loading label="Checking your duo…" />;
   if (partner.error) return <ErrorState retry={partner.retry} />;

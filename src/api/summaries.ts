@@ -1,7 +1,8 @@
 import { supabase } from '../lib/supabase';
-import { today, shiftDate } from '../lib/dates';
-import type { Summary } from '../types/db';
-export async function getSummaries(userId: string, signal?: AbortSignal): Promise<Summary[]> {
+import { today, shiftDate, weekStart } from '../lib/dates';
+import type { HistoryOverview, Summary } from '../types/db';
+import { bestStreak, streak } from '../lib/scoring';
+export async function getAllSummaries(userId: string, signal?: AbortSignal): Promise<Summary[]> {
   const rows: Summary[] = [];
   // Paginate so lifetime history is not silently truncated by PostgREST's row cap.
   for (let offset = 0; ; offset += 500) {
@@ -18,10 +19,59 @@ export async function getSummaries(userId: string, signal?: AbortSignal): Promis
     if (data.length < 500) return rows;
   }
 }
-export async function getPartnerSummaries(
+async function getSummariesRange(userId: string, start: string, end: string, signal?: AbortSignal) {
+  let query = supabase
+    .from('daily_summaries')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('summary_date', start)
+    .lte('summary_date', end)
+    .order('summary_date', { ascending: false });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+
+export async function getHistoryView(
   userId: string,
+  monthStart: string,
+  monthEnd: string,
+  currentDate: string,
   signal?: AbortSignal,
-): Promise<Summary[]> {
+): Promise<{ summaries: Summary[]; overview: HistoryOverview }> {
+  let overviewQuery = supabase.rpc('history_overview', {
+    p_today: currentDate,
+  });
+  if (signal) overviewQuery = overviewQuery.abortSignal(signal);
+  const { data: overview, error } = await overviewQuery;
+  if (error) {
+    // Older production schemas still work until the additive migration is applied.
+    if (error.code !== 'PGRST202' && error.code !== '42883') throw error;
+    const all = await getAllSummaries(userId, signal);
+    return {
+      summaries: all,
+      overview: {
+        current_streak: streak(all, currentDate),
+        best_streak: bestStreak(all),
+        excellent_days: all.filter(
+          (s) => s.is_closed && s.scoring_version === 2 && s.base_score === 100,
+        ).length,
+        bonus_xp: all.reduce((sum, s) => sum + (s.reward_points ?? 0), 0),
+      },
+    };
+  }
+  const recentStart = shiftDate(weekStart(currentDate), -49);
+  const [recent, month] = await Promise.all([
+    getSummariesRange(userId, recentStart, currentDate, signal),
+    getSummariesRange(userId, monthStart, monthEnd, signal),
+  ]);
+  return {
+    summaries: [...new Map([...recent, ...month].map((row) => [row.summary_date, row])).values()],
+    overview,
+  };
+}
+export async function getSummaries(userId: string, signal?: AbortSignal): Promise<Summary[]> {
   // Eight historical competition weeks, plus the active week. Fetch older
   // windows only when needed to calculate an uninterrupted current streak.
   const rows: Summary[] = [];
@@ -51,6 +101,10 @@ export async function getPartnerSummaries(
     if (!uninterrupted) return rows;
     latest = shiftDate(earliest, -1);
   }
+}
+export const getPartnerSummaries = getSummaries;
+export async function getPartnerSummaryToday(userId: string, date: string, signal?: AbortSignal) {
+  return getSummariesRange(userId, date, date, signal);
 }
 export async function recomputeDay(date: string) {
   const { data, error } = await supabase.rpc('recompute_day', { p_date: date });

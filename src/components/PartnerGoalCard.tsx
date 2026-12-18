@@ -31,7 +31,7 @@ export function PartnerGoalCard({
   const metrics = partnerGoalMetrics(goal, isClosed);
   const details = useInfiniteQuery({
     queryKey: [...keys.partnerDetails(viewerId), ownerId, date, goal.activity_id],
-    queryFn: ({ pageParam }) => getPartnerGoalDetails(ownerId, date, goal.activity_id, pageParam),
+    queryFn: ({ pageParam, signal }) => getPartnerGoalDetails(ownerId, date, goal.activity_id, pageParam, signal),
     initialPageParam: 0,
     getNextPageParam: (last, pages) =>
       last.has_more ? pages.reduce((count, page) => count + page.entries.length, 0) : undefined,

@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { format } from 'date-fns';
 import { useProfile } from '../../src/hooks/useProfile';
 import {
   useActivities,
   useAddLog,
-  usePenalties,
+  usePendingPenaltyCount,
   useHolidays,
   useSummaries,
   refreshScores,
 } from '../../src/hooks/useData';
 import { getLogs, deleteLog } from '../../src/api/logs';
-import { useTodaySummary } from '../../src/hooks/useTodaySummary';
 import { useAction } from '../../src/hooks/useAction';
 import { syncDays } from '../../src/hooks/useDayCloser';
 import { useUserId } from '../../src/hooks/useSession';
@@ -38,15 +37,16 @@ import { ScoreBreakdown } from '../../src/components/ScoreBreakdown';
 import { useTimerStore } from '../../src/store/timerStore';
 import type { Activity } from '../../src/types/db';
 export default function Today() {
+  const focused = useIsFocused();
   const profile = useProfile(),
-    holidays = useHolidays(),
-    activities = useActivities(),
-    summaries = useSummaries(),
-    { summary } = useTodaySummary(),
-    penalties = usePenalties(),
+    holidays = useHolidays(focused),
+    activities = useActivities(focused),
+    summaries = useSummaries(focused),
+    penalties = usePendingPenaltyCount(focused),
     add = useAddLog(),
-    v2 = useDayDuel2(),
+    v2 = useDayDuel2({ active: focused, windows: false, proposals: false }),
     id = useUserId();
+  const summary = summaries.data?.find((s) => s.summary_date === today());
   const action = useAction(),
     [custom, setCustom] = useState<Activity | null>(null),
     [value, setValue] = useState(''),
@@ -74,7 +74,7 @@ export default function Today() {
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await syncDays(id);
+      await syncDays(id, true);
     } catch (e) {
       toast(messageOf(e), 'error');
     } finally {
@@ -94,7 +94,7 @@ export default function Today() {
     }, 'Logged. Keep it going!');
   const active = activities.data?.filter((a) => a.is_active) ?? [],
     holidayToday = holidays.data?.some((h) => h.holiday_date === today()) ?? false,
-    pending = penalties.data?.filter((p) => p.status === 'pending').length ?? 0,
+    pending = penalties.data ?? 0,
     currentStreak = streak(summaries.data ?? [], today()),
     reward = v2.rewards.data?.find((r) => r.status === 'eligible'),
     allGoalsMet = !!summary && summary.goals_total > 0 && summary.goals_met === summary.goals_total,
@@ -263,7 +263,7 @@ export default function Today() {
                 )}
               </View>
             ) : null}
-            {profile.data?.partner_space_enabled ? <PartnerWidget /> : null}
+            {profile.data?.partner_space_enabled ? <PartnerWidget active={focused} /> : null}
             {pending > 0 ? (
               <Card style={{ borderColor: colors.primary, backgroundColor: colors.surfaceHigh }}>
                 <View style={layout.between}>

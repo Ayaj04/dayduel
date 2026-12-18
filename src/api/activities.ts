@@ -1,12 +1,14 @@
 import { supabase } from '../lib/supabase';
 import type { Activity } from '../types/db';
-export async function getActivities(id: string) {
-  const { data, error } = await supabase
+export async function getActivities(id: string, signal?: AbortSignal) {
+  let query = supabase
     .from('activities')
     .select('*')
     .eq('user_id', id)
     .order('sort_order')
     .order('created_at');
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error) throw error;
   return data;
 }

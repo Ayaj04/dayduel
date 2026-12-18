@@ -12,6 +12,8 @@ import { supabase, isConfigured } from '../lib/supabase';
 import { queryClient } from '../lib/query';
 import { useTimerStore } from '../store/timerStore';
 import { cancelReminders } from '../lib/notifications';
+import { clearDaySync } from './useDayCloser';
+import { clearPersonalSnapshots } from '../lib/personalCache';
 type AuthState = { session: Session | null; loading: boolean; error: string | null };
 const SessionContext = createContext<AuthState & { retry: () => void; authUrl: string | null }>({
   session: null,
@@ -39,6 +41,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
       if (!active) return;
       const userId = session?.user.id ?? null;
       if (!userId || (previousUser.current && previousUser.current !== userId)) {
+        if (previousUser.current) clearDaySync(previousUser.current);
+        if (previousUser.current) void clearPersonalSnapshots(previousUser.current);
         // Clear account-owned state on sign-out AND direct account changes.
         void queryClient.cancelQueries();
         queryClient.clear();

@@ -145,9 +145,9 @@ function PartnerDareCard({
   );
 }
 
-export function PartnerDares({ cards = [] }: { cards?: PenaltyCard[] }) {
+export function PartnerDares({ cards = [], active = true }: { cards?: PenaltyCard[]; active?: boolean }) {
   const viewerId = useUserId();
-  const partner = usePartnerState({ includeSummaries: false });
+  const partner = usePartnerState({ active, includeSummaries: false });
   const [filter, setFilter] = useState<PartnerDareFilter>('pending');
   const [now, setNow] = useState(() => new Date());
   useFocusEffect(
@@ -161,7 +161,7 @@ export function PartnerDares({ cards = [] }: { cards?: PenaltyCard[] }) {
           void queryClient.invalidateQueries({
             queryKey: [...keys.partner(viewerId), partner.partnerId, 'penalties'],
           });
-      }, 15_000);
+      }, 60_000);
       return () => clearInterval(timer);
     }, [viewerId, partner.partnerId]),
   );

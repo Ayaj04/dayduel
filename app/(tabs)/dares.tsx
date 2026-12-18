@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useIsFocused } from 'expo-router';
 import { View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -39,6 +40,7 @@ import type { DareCategory, Penalty, PenaltyCard } from '../../src/types/db';
 import { useDayDuel2 } from '../../src/hooks/useDayDuel2';
 import { respondPersonalDare } from '../../src/api/dayduel2';
 export default function Dares() {
+  const focused = useIsFocused();
   const [tab, setTab] = useState<'pending' | 'done' | 'pool' | 'partner'>('pending'),
     [create, setCreate] = useState(false),
     [title, setTitle] = useState(''),
@@ -48,14 +50,20 @@ export default function Dares() {
     [editing, setEditing] = useState<string | null>(null),
     [poolFilter, setPoolFilter] = useState<'all' | 'mine' | 'partner' | 'system'>('all');
   const [seen, setSeen] = useState<string[] | null>(null),
+    [pendingLimit, setPendingLimit] = useState(25),
+    [doneLimit, setDoneLimit] = useState(25),
     [reveal, setReveal] = useState<Penalty | null>(null),
     [celebrate, setCelebrate] = useState(false),
     [deleting, setDeleting] = useState<string | null>(null),
     [deletingPenalty, setDeletingPenalty] = useState<Penalty | null>(null);
-  const penalties = usePenalties(),
+  const penalties = usePenalties(
+      focused && (tab === 'pending' || tab === 'done'),
+      tab === 'done' ? 'done' : 'pending',
+      tab === 'done' ? doneLimit : pendingLimit,
+    ),
     profile = useProfile(),
-    cards = useCards(),
-    v2 = useDayDuel2(),
+    cards = useCards(focused && (tab === 'pool' || tab === 'partner')),
+    v2 = useDayDuel2({ active: focused && (tab === 'pending' || tab === 'done'), rewards: false }),
     id = useUserId(),
     action = useAction(),
     rotation = useSharedValue(-90);
@@ -92,7 +100,7 @@ export default function Dares() {
     setReveal(null);
     void AsyncStorage.setItem(`seen-dares:${id}`, JSON.stringify(next)).catch(() => {});
   };
-  const filtered = penalties.data?.filter((p) => p.status === tab) ?? [];
+  const filtered = penalties.data ?? [];
   useEffect(() => {
     if (profile.data && !profile.data.partner_space_enabled && tab === 'partner') setTab('pending');
   }, [profile.data?.partner_space_enabled, tab]);
@@ -239,7 +247,7 @@ export default function Dares() {
           </View>
         ) : null}
         {tab === 'partner' ? (
-          <PartnerDares cards={cards.data} />
+          <PartnerDares cards={cards.data} active={focused} />
         ) : tab !== 'pool' ? (
           penalties.isPending ? (
             <Loading />
@@ -250,29 +258,44 @@ export default function Dares() {
               }}
             />
           ) : filtered.length ? (
-            filtered.map((p) => (
-              <DareCard
-                key={p.id}
-                penalty={p}
-                busy={action.busy}
-                characterSelected={hasCharacterAvatar(profile.data?.avatar_emoji)}
-                avatar={
-                  hasCharacterAvatar(profile.data?.avatar_emoji) ? profile.data.avatar_emoji : null
-                }
-                showPartnerAttribution={profile.data?.partner_space_enabled ?? false}
-                complete={() => {
-                  void action.run(async () => {
-                    await completePenalty(p.id, id);
-                    await queryClient.invalidateQueries({ queryKey: keys.penalties(id) });
-                    setCelebrate(true);
-                    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-                      () => {},
-                    );
-                  }, 'Dare done. Respect!');
-                }}
-                remove={() => setDeletingPenalty(p)}
-              />
-            ))
+            <>
+              {filtered.map((p) => (
+                <DareCard
+                  key={p.id}
+                  penalty={p}
+                  busy={action.busy}
+                  characterSelected={hasCharacterAvatar(profile.data?.avatar_emoji)}
+                  avatar={
+                    hasCharacterAvatar(profile.data?.avatar_emoji)
+                      ? profile.data.avatar_emoji
+                      : null
+                  }
+                  showPartnerAttribution={profile.data?.partner_space_enabled ?? false}
+                  complete={() => {
+                    void action.run(async () => {
+                      await completePenalty(p.id, id);
+                      await queryClient.invalidateQueries({ queryKey: keys.penalties(id) });
+                      setCelebrate(true);
+                      void Haptics.notificationAsync(
+                        Haptics.NotificationFeedbackType.Success,
+                      ).catch(() => {});
+                    }, 'Dare done. Respect!');
+                  }}
+                  remove={() => setDeletingPenalty(p)}
+                />
+              ))}
+              {filtered.length >= (tab === 'done' ? doneLimit : pendingLimit) ? (
+                <Button
+                  label="Load more dares"
+                  variant="secondary"
+                  onPress={() =>
+                    tab === 'done'
+                      ? setDoneLimit((count) => count + 25)
+                      : setPendingLimit((count) => count + 25)
+                  }
+                />
+              ) : null}
+            </>
           ) : (
             <EmptyState
               icon={tab === 'done' ? 'check' : 'dares'}
@@ -484,11 +507,11 @@ export default function Dares() {
                 } catch {
                   throw new Error("Couldn't delete the dare. Please try again.");
                 }
-                queryClient.setQueryData<PenaltyCard[]>(
-                  [...keys.cards(id), profile.data?.partner_space_enabled ?? false],
-                  (rows) => rows?.filter((row) => row.id !== deleting),
+                await queryClient.cancelQueries({ queryKey: keys.cards(id) });
+                queryClient.setQueriesData<PenaltyCard[]>({ queryKey: keys.cards(id) }, (rows) =>
+                  rows?.filter((row) => row.id !== deleting),
                 );
-                void queryClient.invalidateQueries({ queryKey: keys.cards(id) });
+                await queryClient.invalidateQueries({ queryKey: keys.cards(id) });
                 setDeleting(null);
               },
               deletingCard?.is_system
@@ -528,11 +551,16 @@ export default function Dares() {
               } catch {
                 throw new Error("Couldn't delete the dare. Please try again.");
               }
-              queryClient.setQueryData<Penalty[]>(keys.penalties(id), (rows) =>
+              await queryClient.cancelQueries({ queryKey: keys.penalties(id) });
+              queryClient.setQueriesData<Penalty[]>({ queryKey: keys.penalties(id) }, (rows) =>
                 rows?.filter((row) => row.id !== penaltyId),
               );
+              await queryClient.cancelQueries({ queryKey: keys.partner(id) });
               queryClient.removeQueries({ queryKey: keys.partner(id) });
-              void queryClient.invalidateQueries({ queryKey: keys.penalties(id) });
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: keys.penalties(id) }),
+                queryClient.invalidateQueries({ queryKey: ['pending-penalty-count', id] }),
+              ]);
               if (seen) {
                 const next = seen.filter((value) => value !== penaltyId);
                 setSeen(next);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { differenceInCalendarWeeks, parseISO } from 'date-fns';
-import { Redirect } from 'expo-router';
+import { Redirect, useIsFocused } from 'expo-router';
 import { View } from 'react-native';
 import { usePartnerState } from '../../src/hooks/usePartnerState';
 import { useSummaries, useCards } from '../../src/hooks/useData';
@@ -26,6 +26,7 @@ import { CharacterSticker } from '../../src/components/CharacterSticker';
 import { colors } from '../../src/theme/tokens';
 import { PartnerGoalsSection } from '../../src/components/PartnerGoalsSection';
 export default function Duel() {
+  const focused = useIsFocused();
   const [offset, setOffset] = useState(0),
     [givingDate, setGivingDate] = useState<string | null>(null),
     [personalTitle, setPersonalTitle] = useState(''),
@@ -34,11 +35,11 @@ export default function Duel() {
     [assignmentFilter, setAssignmentFilter] = useState<'all' | 'mine' | 'partner' | 'system'>(
       'all',
     ),
-    v2 = useDayDuel2(),
-    partner = usePartnerState(),
-    mine = useSummaries(),
+    v2 = useDayDuel2({ active: focused, rewards: false, windows: false, proposals: false }),
+    partner = usePartnerState({ active: focused }),
+    mine = useSummaries(focused),
     profile = useProfile(),
-    cards = useCards(),
+    cards = useCards(focused && !!givingDate),
     id = useUserId(),
     action = useAction();
   const start = shiftDate(weekStart(today()), offset * 7),
@@ -83,7 +84,7 @@ export default function Duel() {
         />
       </View>
       {partner.state !== 'visible' ? (
-        <PartnerWidget />
+        <PartnerWidget active={focused} />
       ) : mine.isPending || partner.loading ? (
         <Loading label="Loading this week’s duel…" />
       ) : mine.error || partner.error ? (

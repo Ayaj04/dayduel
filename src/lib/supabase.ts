@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Platform } from 'react-native';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '../types/db';
+import { measuredFetch, requestMetrics, resetRequestMetrics } from './requestMetrics';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
 const key =
@@ -15,6 +16,7 @@ export const supabase = createClient<Database>(
   isConfigured ? url : 'https://unconfigured.supabase.co',
   key || 'unconfigured-anon-key',
   {
+    global: { fetch: measuredFetch(globalThis.fetch, typeof __DEV__ !== 'undefined' && __DEV__) },
     auth: {
       storage: AsyncStorage,
       autoRefreshToken: true,
@@ -23,6 +25,9 @@ export const supabase = createClient<Database>(
     },
   },
 );
+if (typeof __DEV__ !== 'undefined' && __DEV__) {
+  Object.assign(globalThis, { dayduelRequestMetrics: { snapshot: requestMetrics, reset: resetRequestMetrics } });
+}
 if (Platform.OS !== 'web' && isConfigured) {
   if (AppState.currentState === 'active') supabase.auth.startAutoRefresh();
   else supabase.auth.stopAutoRefresh();

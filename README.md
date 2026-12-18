@@ -4,7 +4,7 @@ A private Android routine tracker and weekly head-to-head duel for two people. B
 
 The app is implemented and uses the configured Supabase project for real accounts. Android release APKs are built locally with the existing signing keystore; see [Local Android build and installation](docs/LOCAL_ANDROID_BUILD.md). Local credentials, build tools, and APK artifacts are excluded from Git.
 
-DayDuel 2.1 implementation and migration 012 are documented in [the 2.1 release review](docs/DAYDUEL_2_1_RELEASE.md). Apply migration 012 before installing a 2.1 build; the older checkpoints below describe earlier releases.
+DayDuel 2.2 Free Plan changes and migrations 013–014 are documented in [the optimization and release review](docs/FREE_PLAN_OPTIMIZATION.md). The connected production project still needs migrations 012–014 in order before a 2.2 APK is distributed; the older checkpoints below describe earlier releases.
 
 ## Start here on this computer
 
@@ -29,7 +29,7 @@ The web build is a development preview of the Android UI. Notification schedulin
 1. Open [Supabase Dashboard](https://supabase.com/dashboard) → **New project**. Select your organization, choose a project name and database password, select a nearby region, and create the project.
 2. Open **Authentication → Sign In / Providers → Email**. Enable email/password. Email confirmation is supported and can stay enabled: signup displays a check-email screen with a resend action, and the confirmation link finishes sign-in. See [Supabase’s email configuration](https://supabase.com/docs/guides/auth/general-configuration).
 3. Open **SQL Editor → New query**. Paste and run [001_blueprint.sql](supabase/migrations/001_blueprint.sql) once. This is the original SQL from the supplied document.
-4. Run migrations [002–012](supabase/migrations) in numeric order for a new project. Migrations 001–011 are already applied to the connected DayDuel project; apply only [012_partner_activity_details.sql](supabase/migrations/012_partner_activity_details.sql) there after reviewing [the 2.1 release plan](docs/DAYDUEL_2_1_RELEASE.md). Do not rerun earlier migrations.
+4. Run migrations [002–014](supabase/migrations) in numeric order for a new project. Migrations 001–011 are already applied to the connected DayDuel project; review [the 2.2 release plan](docs/FREE_PLAN_OPTIMIZATION.md) before applying only 012–014 there. Do not rerun earlier migrations.
 5. Open **Project Settings → API** (or **Connect → App Frameworks**) for the project URL, then **Project Settings → API Keys** for a **publishable** key. Existing `EXPO_PUBLIC_SUPABASE_ANON_KEY` values remain supported. **Never use the service_role or secret key in this app.**
 6. Copy the example locally and fill in the two values:
 
@@ -102,8 +102,8 @@ The 1.0.2 keyboard layout update and its required physical Android checks are do
 - **Scoring:** goal weights total at most 80; all active goals met adds 20. Unallocated weights mean the maximum achievable score is below 100. No activity is ever hard-deleted in the UI.
 - **No free empty-day points:** gaming only counts after at least one log exists. Adding 60 minutes to an otherwise empty day with the defaults gives **18 points**: rounded 8 study points plus 10 for staying under the gaming limit.
 - **Migration corrections:** migration 002 adds account-serialized goal-budget enforcement, today-only log writes/deletes, archive-only activities, and invite serialization/collision retry. Onboarding is one transaction and starts `last_closed_date` at yesterday, avoiding dares for days before signup. These fixes preserve the original migration and the stated game rules.
-- **Dates:** the client uses device-local `yyyy-MM-dd` strings, as locked in the blueprint. The server uses the profile timezone. Onboarding stores the device timezone; keep that device timezone aligned when travelling. There is no cron or offline write queue.
-- **Holidays:** scheduling and the three-per-calendar-month limit are enforced in the database. A holiday cannot be added or cancelled after it starts. Its closed summary is marked `holiday`, awards zero points, and is skipped during streak calculation. The user must open the app to close elapsed days; there is no background scheduler.
+- **Dates:** the client uses device-local `yyyy-MM-dd` strings, as locked in the blueprint. The server uses the profile timezone. Onboarding stores the device timezone; keep that device timezone aligned when travelling. There is no offline write queue.
+- **Holidays:** scheduling and the three-per-calendar-month limit are enforced in the database. A holiday cannot be added or cancelled after it starts. Its closed summary is marked `holiday`, awards zero points, and is skipped during streak calculation. The server's one-minute Cron job closes due days even when both phones are closed.
 - **Partner privacy:** an active partnership, Partner Space enabled, and server-side sharing permission are required for partner summaries and dares. The device PIN does not gate ordinary statistics. Raw logs, notes and goals are never fetched for the partner. RLS remains the account-level boundary.
 - **Partner Space PIN:** its password hashes and failed-attempt counters live in a private database schema. Authenticated clients cannot read them or turn Partner Space on with a direct profile update. The six-digit PIN enables the Space setting across devices. Keep the recovery answer, since changing the PIN requires it.
 - Seen-dare IDs are scoped to the signed-in account. Timers persist their owner and a stopped timestamp so a stopped-but-unsaved session survives reopening. Signing out discards the device timer.

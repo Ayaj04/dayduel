@@ -3,20 +3,34 @@ import { AppState } from 'react-native';
 import { datesToClose, today } from '../lib/dates';
 import { closeDay, recomputeDay } from '../api/summaries';
 import { getProfile } from '../api/profiles';
-import { invalidateOwn } from '../lib/query';
+import { keys, queryClient } from '../lib/query';
 import { toast } from '../components/Toast';
 import { reconcileDayDuel2 } from '../api/dayduel2';
 const running = new Map<string, Promise<void>>();
-export async function syncDays(userId: string) {
+const lastSync = new Map<string, { date: string; at: number }>();
+export function clearDaySync(userId: string) {
+  lastSync.delete(userId);
+}
+export async function syncDays(userId: string, force = false) {
   if (running.has(userId)) return running.get(userId);
+  const currentDate = today();
+  const previous = lastSync.get(userId);
+  if (!force && previous?.date === currentDate && Date.now() - previous.at < 5 * 60_000) return;
   const task = (async () => {
     const profile = await getProfile(userId);
     if (!profile) return;
-    const currentDate = today();
     for (const date of datesToClose(profile.last_closed_date, currentDate)) await closeDay(date);
     await recomputeDay(currentDate);
     await reconcileDayDuel2();
-    await invalidateOwn(userId);
+    lastSync.set(userId, { date: currentDate, at: Date.now() });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.summaries(userId) }),
+      queryClient.invalidateQueries({ queryKey: keys.historyView(userId) }),
+      queryClient.invalidateQueries({ queryKey: keys.rewards(userId) }),
+      queryClient.invalidateQueries({ queryKey: keys.windows(userId) }),
+      queryClient.invalidateQueries({ queryKey: keys.tokens(userId) }),
+      queryClient.invalidateQueries({ queryKey: keys.proposals(userId) }),
+    ]);
   })();
   running.set(userId, task);
   try {

@@ -1,31 +1,56 @@
 import { useQuery } from '@tanstack/react-query';
 import { getProposals, getRewards, getRules, getTokens, getWindows } from '../api/dayduel2';
-import { keys } from '../lib/query';
+import { keys, freshness } from '../lib/query';
 import { useUserId } from './useSession';
 
-export function useDayDuel2() {
+export function useDayDuel2({
+  active = true,
+  rewards = true,
+  windows = true,
+  tokens = true,
+  proposals = true,
+}: {
+  active?: boolean;
+  rewards?: boolean;
+  windows?: boolean;
+  tokens?: boolean;
+  proposals?: boolean;
+} = {}) {
   const id = useUserId();
   const rules = useQuery({
     queryKey: keys.rules(),
-    queryFn: getRules,
-    enabled: !!id,
+    queryFn: ({ signal }) => getRules(signal),
+    enabled: !!id && active,
+    staleTime: freshness.catalog,
     retry: false,
   });
-  const enabled = !!id && !!rules.data;
-  const rewards = useQuery({ queryKey: keys.rewards(id), queryFn: () => getRewards(id), enabled });
-  const windows = useQuery({ queryKey: keys.windows(id), queryFn: () => getWindows(id), enabled });
-  const tokens = useQuery({ queryKey: keys.tokens(id), queryFn: () => getTokens(id), enabled });
-  const proposals = useQuery({
+  const enabled = !!id && active && !!rules.data;
+  const rewardsQuery = useQuery({
+    queryKey: keys.rewards(id),
+    queryFn: ({ signal }) => getRewards(id, signal),
+    enabled: enabled && rewards,
+  });
+  const windowsQuery = useQuery({
+    queryKey: keys.windows(id),
+    queryFn: ({ signal }) => getWindows(id, signal),
+    enabled: enabled && windows,
+  });
+  const tokensQuery = useQuery({
+    queryKey: keys.tokens(id),
+    queryFn: ({ signal }) => getTokens(id, signal),
+    enabled: enabled && tokens,
+  });
+  const proposalsQuery = useQuery({
     queryKey: keys.proposals(id),
-    queryFn: () => getProposals(id),
-    enabled,
+    queryFn: ({ signal }) => getProposals(id, signal),
+    enabled: enabled && proposals,
   });
   return {
     rules,
-    rewards,
-    windows,
-    tokens,
-    proposals,
-    availableTokens: tokens.data?.filter((t) => t.status === 'available') ?? [],
+    rewards: rewardsQuery,
+    windows: windowsQuery,
+    tokens: tokensQuery,
+    proposals: proposalsQuery,
+    availableTokens: tokensQuery.data?.filter((t) => t.status === 'available') ?? [],
   };
 }

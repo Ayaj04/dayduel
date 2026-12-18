@@ -1,11 +1,23 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { addMonths, differenceInCalendarMonths, format, parseISO, startOfMonth } from 'date-fns';
-import { useSummaries } from '../../src/hooks/useData';
+import {
+  addMonths,
+  differenceInCalendarMonths,
+  endOfMonth,
+  format,
+  parseISO,
+  startOfMonth,
+} from 'date-fns';
+import { useQuery } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
+import { getHistoryView } from '../../src/api/summaries';
+import { useUserId } from '../../src/hooks/useSession';
+import { freshness } from '../../src/lib/query';
+import { usePersonalSnapshot } from '../../src/lib/personalCache';
 import { useProfile } from '../../src/hooks/useProfile';
 import { hasCharacterAvatar } from '../../src/avatars/catalog';
 import { CharacterSticker } from '../../src/components/CharacterSticker';
-import { bestStreak, streak, weeklyPoints } from '../../src/lib/scoring';
+import { weeklyPoints } from '../../src/lib/scoring';
 import { today, weekStart, shiftDate, prettyDate } from '../../src/lib/dates';
 import {
   Screen,
@@ -23,14 +35,32 @@ import { CalendarHeatmap, statusColor } from '../../src/components/CalendarHeatm
 import { colors } from '../../src/theme/tokens';
 import { ScoreBreakdown } from '../../src/components/ScoreBreakdown';
 export default function History() {
+  const focused = useIsFocused();
+  const id = useUserId();
   const profile = useProfile();
-  const query = useSummaries(),
-    [offset, setOffset] = useState(0),
+  const [offset, setOffset] = useState(0),
     [selected, setSelected] = useState<string | null>(null);
   const month = addMonths(startOfMonth(new Date()), offset),
     monthKey = format(month, 'yyyy-MM');
-  const summary = query.data?.find((s) => s.summary_date === selected),
-    studyMinutes = (query.data ?? [])
+  const cacheReady = usePersonalSnapshot(id, `history:${monthKey}`, ['history-view', id, monthKey]);
+  const query = useQuery({
+    queryKey: ['history-view', id, monthKey],
+    queryFn: ({ signal }) =>
+      getHistoryView(
+        id,
+        format(month, 'yyyy-MM-dd'),
+        format(endOfMonth(month), 'yyyy-MM-dd'),
+        today(),
+        signal,
+      ),
+    enabled: !!id && focused && cacheReady,
+    staleTime: freshness.history,
+    gcTime: 7 * 24 * 60 * 60_000,
+  });
+  const summaries = query.data?.summaries ?? [];
+  const overview = query.data?.overview;
+  const summary = summaries.find((s) => s.summary_date === selected),
+    studyMinutes = summaries
       .filter((s) => s.summary_date.startsWith(monthKey))
       .reduce(
         (sum, s) =>
@@ -80,7 +110,7 @@ export default function History() {
                 onPress={() => setOffset(offset + 1)}
               />
             </View>
-            <CalendarHeatmap month={month} summaries={query.data} select={setSelected} />
+            <CalendarHeatmap month={month} summaries={summaries} select={setSelected} />
             <View style={layout.wrap}>
               {[
                 ['Won', 'won'],
@@ -113,7 +143,7 @@ export default function History() {
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
               {Array.from({ length: 8 }, (_, i) => {
                 const start = shiftDate(weekStart(today()), (i - 7) * 7),
-                  points = weeklyPoints(query.data, start);
+                  points = weeklyPoints(summaries, start);
                 return (
                   <View key={start} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
                     <T variant="caption" color={colors.textMuted}>
@@ -141,28 +171,22 @@ export default function History() {
             {hasCharacterAvatar(profile.data?.avatar_emoji) ? (
               <View style={layout.row}>
                 <CharacterSticker
-                  pose={streak(query.data, today()) >= 3 ? 'streak' : 'proud'}
+                  pose={(overview?.current_streak ?? 0) >= 3 ? 'streak' : 'proud'}
                   size={78}
                   avatar={profile.data.avatar_emoji}
                 />
                 <T color={colors.textMuted} style={{ flex: 1 }}>
-                  {streak(query.data, today()) >= 3
+                  {(overview?.current_streak ?? 0) >= 3
                     ? 'Your character is cheering for your streak.'
                     : 'Every good day adds up.'}
                 </T>
               </View>
             ) : null}
             {[
-              ['Current streak', `${streak(query.data, today())} days`],
-              ['Best streak', `${bestStreak(query.data)} days`],
-              [
-                'Excellent days',
-                `${query.data.filter((s) => s.is_closed && s.scoring_version === 2 && s.base_score === 100).length}`,
-              ],
-              [
-                'Bonus XP earned',
-                `${query.data.reduce((sum, s) => sum + (s.reward_points ?? 0), 0)} points`,
-              ],
+              ['Current streak', `${overview?.current_streak ?? 0} days`],
+              ['Best streak', `${overview?.best_streak ?? 0} days`],
+              ['Excellent days', `${overview?.excellent_days ?? 0}`],
+              ['Bonus XP earned', `${overview?.bonus_xp ?? 0} points`],
               [`Study · ${format(month, 'MMM')}`, `${(studyMinutes / 60).toFixed(1)} hours`],
             ].map(([label, value]) => (
               <View key={label} style={layout.between}>
