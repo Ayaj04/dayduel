@@ -40,7 +40,9 @@ export async function getOwnPenalties(
 ) {
   let query = supabase
     .from('user_penalties')
-    .select('id,user_id,card_id,title,description,source_date,due_date,status,completed_at,created_at,assigned_by,assignment_source')
+    .select(
+      'id,user_id,card_id,title,description,source_date,due_date,status,completed_at,created_at,assigned_by,assignment_source',
+    )
     .eq('user_id', userId)
     .eq('status', status)
     .order('created_at', { ascending: false })
@@ -51,10 +53,7 @@ export async function getOwnPenalties(
   return data;
 }
 export async function getHiddenCardIds(userId: string, signal?: AbortSignal) {
-  let query = supabase
-    .from('hidden_penalty_cards')
-    .select('card_id')
-    .eq('user_id', userId);
+  let query = supabase.from('hidden_penalty_cards').select('card_id').eq('user_id', userId);
   if (signal) query = query.abortSignal(signal);
   const { data, error } = await query;
   if (error && (error.code === '42P01' || error.code === 'PGRST205')) return [];
@@ -90,7 +89,7 @@ export async function deletePenalty(id: string, userId: string) {
 export async function completePenalty(id: string, userId: string) {
   const { error } = await supabase
     .from('user_penalties')
-    .update({ status: 'done', completed_at: new Date().toISOString() })
+    .update({ status: 'done' })
     .eq('id', id)
     .eq('user_id', userId);
   if (error) throw error;
@@ -157,5 +156,9 @@ export async function givePartnerDare(sourceDate: string, cardId: string) {
     p_source_date: sourceDate,
     p_card_id: cardId,
   });
+  if (error) throw error;
+}
+export async function giveExtraPartnerDare(cardId: string) {
+  const { error } = await supabase.rpc('give_extra_partner_dare', { p_card_id: cardId });
   if (error) throw error;
 }

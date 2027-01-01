@@ -371,6 +371,15 @@ export default function Duel() {
             ?.filter((card) => card.is_system || card.shared_with_partner)
             .filter(
               (card) =>
+                !(partner.penalties ?? []).some(
+                  (dare) =>
+                    dare.status === 'pending' &&
+                    (dare.card_id === card.id ||
+                      dare.title.trim().toLowerCase() === card.title.trim().toLowerCase()),
+                ),
+            )
+            .filter(
+              (card) =>
                 assignmentFilter === 'all' ||
                 (assignmentFilter === 'mine' && card.created_by === id) ||
                 (assignmentFilter === 'partner' && !card.is_system && card.created_by !== id) ||

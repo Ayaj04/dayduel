@@ -385,17 +385,21 @@ test(
           db.query('select schedule_holiday($1::date)', [today]),
           /one day early/,
         );
+        const monthStart = await scalar<string>(
+          "select (date_trunc('month',$1::date)+interval '1 month')::date::text as value",
+          [today],
+        );
         for (const offset of [1, 2, 3])
-          await db.query('select schedule_holiday($1::date+$2::integer)', [today, offset]);
+          await db.query('select schedule_holiday($1::date+$2::integer)', [monthStart, offset]);
         await assert.rejects(
-          db.query('select schedule_holiday($1::date+4)', [today]),
+          db.query('select schedule_holiday($1::date+4)', [monthStart]),
           /Only 3 holidays/,
         );
         assert.equal(
           await scalar<number>('select count(*)::int as value from holidays where user_id=$1', [A]),
           3,
         );
-        await db.query('select cancel_holiday($1::date+3)', [today]);
+        await db.query('select cancel_holiday($1::date+3)', [monthStart]);
         assert.equal(
           await scalar<number>('select count(*)::int as value from holidays where user_id=$1', [A]),
           2,
@@ -404,7 +408,7 @@ test(
       await t.test('holiday closure pauses score and dare assignment', async () => {
         await db.exec('reset role;');
         await db.query(
-          'update holidays set holiday_date=$1::date-3 where user_id=$2 and holiday_date=$1::date+1',
+          'update holidays set holiday_date=$1::date-3 where user_id=$2 and holiday_date=(select min(holiday_date) from holidays where user_id=$2)',
           [today, A],
         );
         await login(A);

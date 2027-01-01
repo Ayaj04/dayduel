@@ -35,6 +35,8 @@ test(
         '008_profile_photos.sql',
         '009_dare_hard_delete.sql',
         '010_dayduel_2_core.sql',
+        '015_persistent_extra_dares.sql',
+        '016_unique_pending_dares.sql',
       ])
         await db.exec(
           await readFile(new URL(`../supabase/migrations/${filename}`, import.meta.url), 'utf8'),
@@ -536,6 +538,122 @@ test(
           'auto_claimed',
         );
       });
+      await t.test(
+        'extra partner dares stack and remain completable after the target date',
+        async () => {
+          await db.exec('reset role');
+          const sharedCard = await scalar<string>(
+            'select id as value from penalty_cards where created_by=$1 and shared_with_partner limit 1',
+            [A],
+          );
+          await login(C);
+          await assert.rejects(
+            db.query('select give_extra_partner_dare($1)', [sharedCard]),
+            /No active partner/,
+          );
+          await login(A);
+          await db.query('select give_extra_partner_dare($1)', [sharedCard]);
+          await assert.rejects(
+            db.query('select give_extra_partner_dare($1)', [sharedCard]),
+            /already pending/,
+          );
+          const secondCard = await scalar<string>(
+            "insert into penalty_cards(title,category,is_system,created_by,shared_with_partner) values('Try a new recipe','fun',false,$1,true) returning id as value",
+            [A],
+          );
+          await db.query('select give_extra_partner_dare($1)', [secondCard]);
+          await db.exec('reset role');
+          await db.query(
+            "update user_penalties set source_date=$1 where id=(select id from user_penalties where user_id=$2 and assignment_source='partner_extra' limit 1)",
+            [yesterday, B],
+          );
+          await login(A);
+          assert.equal(
+            await scalar<number>(
+              "select count(*)::int as value from user_penalties where user_id=$1 and assignment_source='partner_extra'",
+              [B],
+            ),
+            2,
+          );
+          await db.exec('reset role');
+          await db.query(
+            "delete from user_penalties where user_id=$1 and source_date=$2 and assignment_source<>'partner_extra'",
+            [B, yesterday],
+          );
+          await db.query(
+            "update penalty_windows set status='awaiting_partner_assignment',assignment_deadline=now()-interval '1 minute' where user_id=$1 and source_date=$2",
+            [B, yesterday],
+          );
+          await db.query('select private.process_penalty_window($1,$2)', [B, yesterday]);
+          assert.equal(
+            await scalar<number>(
+              "select count(*)::int as value from user_penalties where user_id=$1 and source_date=$2 and assignment_source<>'partner_extra'",
+              [B, yesterday],
+            ),
+            1,
+          );
+          assert.equal(
+            await scalar<number>(
+              "select count(*)::int as value from user_penalties ordinary where ordinary.user_id=$1 and ordinary.source_date=$2 and ordinary.assignment_source='automatic' and exists (select 1 from user_penalties pending where pending.user_id=$1 and pending.status='pending' and pending.assignment_source='partner_extra' and pending.card_id=ordinary.card_id)",
+              [B, yesterday],
+            ),
+            0,
+          );
+          await login(B);
+          const extra = await scalar<string>(
+            "select id as value from user_penalties where user_id=$1 and assignment_source='partner_extra' limit 1",
+            [B],
+          );
+          await db.exec('reset role');
+          await db.query('update user_penalties set due_date=current_date-5 where id=$1', [extra]);
+          await login(B);
+          await db.query("update user_penalties set status='done',completed_at=now() where id=$1", [
+            extra,
+          ]);
+          assert.equal(
+            await scalar<string>('select status as value from user_penalties where id=$1', [extra]),
+            'done',
+          );
+        },
+      );
+      await t.test(
+        'automatic choice rotates to the least recently assigned completed dare',
+        async () => {
+          await db.exec('reset role');
+          const older = await scalar<string>(
+            "insert into penalty_cards(title,category,is_system,created_by) values('Old rotation card','fun',false,$1) returning id as value",
+            [B],
+          );
+          const newer = await scalar<string>(
+            "insert into penalty_cards(title,category,is_system,created_by) values('Recent rotation card','fun',false,$1) returning id as value",
+            [B],
+          );
+          await db.query(
+            'insert into hidden_penalty_cards(user_id,card_id) select $1,id from penalty_cards where id not in ($2,$3) on conflict do nothing',
+            [B, older, newer],
+          );
+          await db.query(
+            "insert into user_penalties(user_id,source_date,card_id,title,due_date,status,created_at,assignment_source) values($1,$2::date-10,$3,'Old rotation card',$2::date-8,'done',now()-interval '10 days','partner_extra'),($1,$2::date-9,$4,'Recent rotation card',$2::date-7,'done',now()-interval '1 day','partner_extra')",
+            [B, yesterday, older, newer],
+          );
+          await db.query(
+            "delete from user_penalties where user_id=$1 and source_date=$2 and assignment_source<>'partner_extra'",
+            [B, yesterday],
+          );
+          await db.query(
+            "update penalty_windows set status='awaiting_partner_assignment',assignment_deadline=now()-interval '1 minute' where user_id=$1 and source_date=$2",
+            [B, yesterday],
+          );
+          await db.query('select private.process_penalty_window($1,$2)', [B, yesterday]);
+          assert.equal(
+            await scalar<string>(
+              "select card_id as value from user_penalties where user_id=$1 and source_date=$2 and assignment_source='automatic'",
+              [B, yesterday],
+            ),
+            older,
+          );
+        },
+      );
     } finally {
       await db.close();
     }

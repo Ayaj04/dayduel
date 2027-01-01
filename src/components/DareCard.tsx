@@ -1,11 +1,13 @@
 import { View } from 'react-native';
 import type { Penalty } from '../types/db';
+import type { DareReasonSummary } from '../lib/dareReasons';
 import { prettyDate, today } from '../lib/dates';
 import { colors } from '../theme/tokens';
 import { Button } from './Button';
 import { Card, T, layout } from './ui';
 import { Icon } from './Icon';
 import { CharacterSticker } from './CharacterSticker';
+import { DareReason } from './DareReason';
 import type { AvatarId } from '../avatars/catalog';
 export function DareCard({
   penalty,
@@ -15,6 +17,9 @@ export function DareCard({
   characterSelected,
   avatar,
   showPartnerAttribution,
+  reasonSummary,
+  reasonLoading,
+  reasonFailed,
 }: {
   penalty: Penalty;
   complete: () => void;
@@ -23,6 +28,9 @@ export function DareCard({
   characterSelected: boolean;
   avatar?: AvatarId | null;
   showPartnerAttribution: boolean;
+  reasonSummary?: DareReasonSummary;
+  reasonLoading: boolean;
+  reasonFailed: boolean;
 }) {
   const overdue = penalty.status === 'pending' && penalty.due_date < today();
   return (
@@ -58,13 +66,27 @@ export function DareCard({
       <T variant="caption" color={colors.textMuted}>
         {penalty.assignment_source === 'partner_choice_token'
           ? 'Personal dare you accepted'
-          : penalty.assignment_source === 'partner_pool_selection'
-            ? 'Chosen from the shared pool'
-            : 'Selected automatically'}
+          : penalty.assignment_source === 'partner_extra'
+            ? 'Extra dare from your partner'
+            : penalty.assignment_source === 'partner_pool_selection'
+              ? 'Chosen from the shared pool'
+              : 'Selected automatically'}
       </T>
       <T variant="caption" color={overdue ? colors.danger : colors.textMuted}>
-        For {prettyDate(penalty.source_date)} · Due {prettyDate(penalty.due_date)}
+        {penalty.assignment_source === 'partner_extra'
+          ? 'Extra dare'
+          : `For ${prettyDate(penalty.source_date)}`}{' '}
+        · Target {prettyDate(penalty.due_date)}
+        {overdue ? ' · Still pending' : ''}
       </T>
+      {penalty.assignment_source !== 'partner_extra' ? (
+        <DareReason
+          sourceDate={penalty.source_date}
+          summary={reasonSummary}
+          loading={reasonLoading}
+          failed={reasonFailed}
+        />
+      ) : null}
       {penalty.status === 'pending' ? (
         <Button label="Mark done" icon="check" onPress={complete} loading={busy} />
       ) : null}

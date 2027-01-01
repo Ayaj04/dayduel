@@ -149,7 +149,8 @@ export interface Penalty {
   completed_at: string | null;
   created_at: string;
   assigned_by: string | null;
-  assignment_source: 'automatic' | 'partner_pool_selection' | 'partner_choice_token';
+  assignment_source:
+    'automatic' | 'partner_pool_selection' | 'partner_choice_token' | 'partner_extra';
 }
 export interface DayDuelRules {
   singleton: boolean;
@@ -283,6 +284,7 @@ export interface Database {
       cancel_holiday: { Args: { p_date: string }; Returns: undefined };
       time_goal_changes_used: { Args: { p_activity_id: string }; Returns: number };
       give_partner_dare: { Args: { p_source_date: string; p_card_id: string }; Returns: undefined };
+      give_extra_partner_dare: { Args: { p_card_id: string }; Returns: string };
       confirm_zero_activity: { Args: { p_activity_id: string }; Returns: Summary };
       claim_performance_reward: {
         Args: { p_date: string; p_type: string };

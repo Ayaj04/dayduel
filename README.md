@@ -4,7 +4,7 @@ A private Android routine tracker and weekly head-to-head duel for two people. B
 
 The app is implemented and uses the configured Supabase project for real accounts. Android release APKs are built locally with the existing signing keystore; see [Local Android build and installation](docs/LOCAL_ANDROID_BUILD.md). Local credentials, build tools, and APK artifacts are excluded from Git.
 
-DayDuel 2.2 Free Plan changes and migrations 013–014 are documented in [the optimization and release review](docs/FREE_PLAN_OPTIMIZATION.md). The connected production project still needs migrations 012–014 in order before a 2.2 APK is distributed; the older checkpoints below describe earlier releases.
+DayDuel 2.2 Free Plan changes are documented in [the optimization and release review](docs/FREE_PLAN_OPTIMIZATION.md). The connected Supabase project has migrations 001–017. Migrations 015–016 for persistent and extra dares were applied on 28 December 2026; migration 017 for [completed-dare retention](docs/COMPLETED_DARE_RETENTION.md) was applied on 29 December 2026. A signed APK and two-device behavior for these changes have not been verified in this review; the older checkpoints below describe earlier releases.
 
 ## Start here on this computer
 
@@ -29,7 +29,7 @@ The web build is a development preview of the Android UI. Notification schedulin
 1. Open [Supabase Dashboard](https://supabase.com/dashboard) → **New project**. Select your organization, choose a project name and database password, select a nearby region, and create the project.
 2. Open **Authentication → Sign In / Providers → Email**. Enable email/password. Email confirmation is supported and can stay enabled: signup displays a check-email screen with a resend action, and the confirmation link finishes sign-in. See [Supabase’s email configuration](https://supabase.com/docs/guides/auth/general-configuration).
 3. Open **SQL Editor → New query**. Paste and run [001_blueprint.sql](supabase/migrations/001_blueprint.sql) once. This is the original SQL from the supplied document.
-4. Run migrations [002–014](supabase/migrations) in numeric order for a new project. Migrations 001–011 are already applied to the connected DayDuel project; review [the 2.2 release plan](docs/FREE_PLAN_OPTIMIZATION.md) before applying only 012–014 there. Do not rerun earlier migrations.
+4. Run migrations [002–017](supabase/migrations) in numeric order for a new project. For the connected DayDuel project, verify which migrations are already present and apply only the remaining ones in order. Review [the 2.2 release plan](docs/FREE_PLAN_OPTIMIZATION.md), [the persistent dare release notes](docs/PERSISTENT_EXTRA_DARES.md), and [completed dare retention](docs/COMPLETED_DARE_RETENTION.md). Do not rerun earlier migrations.
 5. Open **Project Settings → API** (or **Connect → App Frameworks**) for the project URL, then **Project Settings → API Keys** for a **publishable** key. Existing `EXPO_PUBLIC_SUPABASE_ANON_KEY` values remain supported. **Never use the service_role or secret key in this app.**
 6. Copy the example locally and fill in the two values:
 

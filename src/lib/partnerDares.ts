@@ -1,6 +1,6 @@
 import type { Penalty } from '../types/db';
 
-export type PartnerDareFilter = 'pending' | 'done' | 'expired' | 'all';
+export type PartnerDareFilter = 'pending' | 'done' | 'all';
 
 export function partnerLocalDate(now: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -15,14 +15,14 @@ export function partnerLocalDate(now: Date, timezone: string): string {
 
 export function partnerDareStatus(
   dare: Pick<Penalty, 'status' | 'due_date'>,
-  localDate: string,
+  _localDate: string,
 ): Exclude<PartnerDareFilter, 'all'> {
   if (dare.status === 'done') return 'done';
-  return dare.due_date < localDate ? 'expired' : 'pending';
+  return 'pending';
 }
 
 export function partnerDareCounts(dares: Penalty[], localDate: string) {
-  const counts = { all: dares.length, pending: 0, done: 0, expired: 0 };
+  const counts = { all: dares.length, pending: 0, done: 0 };
   for (const dare of dares) counts[partnerDareStatus(dare, localDate)]++;
   return counts;
 }
@@ -32,7 +32,7 @@ export function filteredPartnerDares(
   filter: PartnerDareFilter,
   localDate: string,
 ) {
-  const order = { pending: 0, expired: 1, done: 2 };
+  const order = { pending: 0, done: 1 };
   return dares
     .filter((dare) => filter === 'all' || partnerDareStatus(dare, localDate) === filter)
     .sort((a, b) => {

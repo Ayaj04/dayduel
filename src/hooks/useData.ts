@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { getActivities } from '../api/activities';
 import { addLog, deleteLog, getLogs } from '../api/logs';
-import { getSummaries, recomputeTodayDebounced } from '../api/summaries';
+import { getDareReasonSummaries, getSummaries, recomputeTodayDebounced } from '../api/summaries';
 import { getCards, getOwnPenalties, getPendingPenaltyCount } from '../api/penalties';
 import { getHolidays } from '../api/holidays';
 import { keys, queryClient, freshness } from '../lib/query';
@@ -43,6 +43,15 @@ export function usePenalties(active = true, status: 'pending' | 'done' = 'pendin
     queryKey: [...keys.penalties(id), status, limit],
     queryFn: ({ signal }) => getOwnPenalties(id, status, limit, signal),
     enabled: !!id && active,
+  });
+}
+export function useDareReasonSummaries(dates: string[], active = true) {
+  const id = useUserId();
+  return useQuery({
+    queryKey: keys.dareReasons(id, dates),
+    queryFn: ({ signal }) => getDareReasonSummaries(id, dates, signal),
+    enabled: !!id && active && dates.length > 0,
+    staleTime: freshness.history,
   });
 }
 export function usePendingPenaltyCount(active = true) {

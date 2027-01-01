@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { today, shiftDate, weekStart } from '../lib/dates';
 import type { HistoryOverview, Summary } from '../types/db';
+import type { DareReasonSummary } from '../lib/dareReasons';
 import { bestStreak, streak } from '../lib/scoring';
 export async function getAllSummaries(userId: string, signal?: AbortSignal): Promise<Summary[]> {
   const rows: Summary[] = [];
@@ -18,6 +19,32 @@ export async function getAllSummaries(userId: string, signal?: AbortSignal): Pro
     rows.push(...data);
     if (data.length < 500) return rows;
   }
+}
+export async function getDareReasonSummaries(
+  userId: string,
+  dates: string[],
+  signal?: AbortSignal,
+): Promise<DareReasonSummary[]> {
+  const unique = [...new Set(dates)].sort();
+  if (!unique.length) return [];
+  const batches: string[][] = [];
+  for (let index = 0; index < unique.length; index += 40)
+    batches.push(unique.slice(index, index + 40));
+  const pages = await Promise.all(
+    batches.map(async (batch) => {
+      let query = supabase
+        .from('daily_summaries')
+        .select('summary_date,day_status,is_closed,goals_total,goals_met,breakdown')
+        .eq('user_id', userId)
+        .in('summary_date', batch)
+        .limit(batch.length);
+      if (signal) query = query.abortSignal(signal);
+      const { data, error } = await query;
+      if (error) throw error;
+      return data;
+    }),
+  );
+  return pages.flat();
 }
 async function getSummariesRange(userId: string, start: string, end: string, signal?: AbortSignal) {
   let query = supabase

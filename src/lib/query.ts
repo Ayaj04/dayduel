@@ -34,6 +34,7 @@ export const keys = {
   summaries: (id: string) => ['summaries', id] as const,
   historyView: (id: string) => ['history-view', id] as const,
   penalties: (id: string) => ['penalties', id] as const,
+  dareReasons: (id: string, dates: string[]) => ['dare-reasons', id, ...dates] as const,
   partnership: (id: string) => ['partnership', id] as const,
   cards: (id: string) => ['cards', id] as const,
   holidays: (id: string) => ['holidays', id] as const,

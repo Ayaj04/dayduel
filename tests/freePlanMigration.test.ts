@@ -30,6 +30,11 @@ test('history overview and diagnostics preserve privacy and aggregate repeat err
       create table cron.job(jobid bigint primary key, jobname text not null);
       create table cron.job_run_details(runid bigint primary key, jobid bigint, start_time timestamptz);
       create table public.performance_rewards(claim_deadline timestamptz, status text);
+      create table public.user_penalties(
+        id uuid primary key default gen_random_uuid(),
+        status text not null,
+        completed_at timestamptz
+      );
       create function cron.schedule(text,text,text) returns integer language sql as $$ select 1 $$;`);
     await db.exec(await readFile(
       new URL('../supabase/migrations/013_free_plan_history_diagnostics.sql', import.meta.url),
@@ -92,6 +97,50 @@ test('history overview and diagnostics preserve privacy and aggregate repeat err
     assert.deepEqual(remaining.rows.map((row) => Number(row.runid)), [2, 3]);
     const count = await db.query<{ count: number }>('select count(*)::integer as count from public.diagnostic_events');
     assert.equal(count.rows[0]?.count, 0);
+
+    await db.exec(`insert into public.user_penalties(status,completed_at)
+      select 'done', now()-interval '11 days' from generate_series(1,101);
+      insert into public.user_penalties(status,completed_at) values
+        ('done',now()-interval '9 days'),
+        ('done',null),
+        ('pending',now()-interval '20 days');`);
+    await db.exec(await readFile(
+      new URL('../supabase/migrations/017_completed_dare_retention.sql', import.meta.url),
+      'utf8',
+    ));
+    await db.exec('select private.cleanup_dayduel_operational()');
+    const oldCompleted = async () => (await db.query<{ count: number }>(
+      "select count(*)::integer as count from public.user_penalties where status='done' and completed_at<now()-interval '10 days'",
+    )).rows[0]!.count;
+    assert.equal(await oldCompleted(), 1, 'one bounded batch removes at most 100 dares');
+    await db.exec('select private.cleanup_dayduel_operational()');
+    assert.equal(await oldCompleted(), 0);
+    const protectedRows = await db.query<{ status: string; completed_at: string | null }>(
+      "select status,completed_at from public.user_penalties order by status,completed_at nulls last",
+    );
+    assert.equal(protectedRows.rows.length, 3, 'recent, pending and undated completed dares remain');
+    assert.deepEqual(protectedRows.rows.map((row) => row.status), ['done','done','pending']);
+    const pendingId = (await db.query<{ id: string }>(
+      "select id from public.user_penalties where status='pending'",
+    )).rows[0]!.id;
+    const beforeCompletion = Date.now();
+    const stamped = (await db.query<{ completed_at: string }>(
+      "update public.user_penalties set status='done',completed_at=now()-interval '40 days' where id=$1 returning completed_at",
+      [pendingId],
+    )).rows[0]!.completed_at;
+    assert.ok(new Date(stamped).getTime() >= beforeCompletion - 1000, 'server time wins over device time');
+    const unchanged = (await db.query<{ completed_at: string }>(
+      "update public.user_penalties set completed_at=now()-interval '40 days' where id=$1 returning completed_at",
+      [pendingId],
+    )).rows[0]!.completed_at;
+    assert.equal(
+      new Date(unchanged).getTime(),
+      new Date(stamped).getTime(),
+      'completion time cannot be rewritten later',
+    );
+    await db.exec('set role authenticated');
+    await assert.rejects(db.query('select private.cleanup_completed_dares()'), /permission denied/);
+    await db.exec('reset role');
   } finally {
     await db.close();
   }

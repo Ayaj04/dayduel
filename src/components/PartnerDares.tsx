@@ -3,6 +3,8 @@ import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { usePartnerState } from '../hooks/usePartnerState';
 import { useUserId } from '../hooks/useSession';
+import { useAction } from '../hooks/useAction';
+import { giveExtraPartnerDare } from '../api/penalties';
 import { keys, queryClient } from '../lib/query';
 import { colors } from '../theme/tokens';
 import { prettyDate } from '../lib/dates';
@@ -16,6 +18,7 @@ import {
 } from '../lib/partnerDares';
 import type { DareCategory, Penalty, PenaltyCard } from '../types/db';
 import { Button } from './Button';
+import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { ProfilePortrait } from './ProfilePortrait';
 import { Card, EmptyState, ErrorState, Loading, T, layout } from './ui';
@@ -23,7 +26,6 @@ import { Card, EmptyState, ErrorState, Loading, T, layout } from './ui';
 const filterLabels: Record<PartnerDareFilter, string> = {
   pending: 'Pending',
   done: 'Completed',
-  expired: 'Expired',
   all: 'All',
 };
 
@@ -39,6 +41,10 @@ function timestamp(value: string, timezone: string) {
 }
 
 function sourceLabel(dare: Penalty, viewerId: string) {
+  if (dare.assignment_source === 'partner_extra')
+    return dare.assigned_by === viewerId
+      ? 'Extra dare assigned by you'
+      : 'Extra dare from a partner';
   if (dare.assignment_source === 'automatic') return 'Automatically assigned';
   if (dare.assignment_source === 'partner_choice_token')
     return dare.assigned_by === viewerId
@@ -70,17 +76,16 @@ function PartnerDareCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const status = partnerDareStatus(dare, localDate);
-  const statusColor =
-    status === 'done' ? colors.success : status === 'expired' ? colors.danger : colors.warning;
+  const statusColor = status === 'done' ? colors.success : colors.warning;
   const remaining = calendarDaysRemaining(dare.due_date, localDate);
   const dueLabel =
     status === 'pending'
-      ? remaining === 0
-        ? 'Due today'
-        : `Due in ${remaining} day${remaining === 1 ? '' : 's'}`
-      : status === 'expired'
-        ? 'Deadline passed'
-        : 'Completed';
+      ? remaining < 0
+        ? `Overdue by ${-remaining} day${remaining === -1 ? '' : 's'} · still pending`
+        : remaining === 0
+          ? 'Due today'
+          : `Due in ${remaining} day${remaining === 1 ? '' : 's'}`
+      : 'Completed';
   return (
     <Card style={{ borderColor: statusColor }}>
       <Pressable
@@ -109,12 +114,12 @@ function PartnerDareCard({
         <T variant="caption" color={colors.textMuted}>
           {sourceLabel(dare, viewerId)}
         </T>
-        <View style={layout.between}>
+        <View style={{ gap: 4 }}>
           <T variant="caption" color={statusColor}>
             {dueLabel}
           </T>
-          <T variant="caption" color={colors.textMuted}>
-            Due {prettyDate(dare.due_date, 'd MMM yyyy')}
+          <T variant="caption" color={colors.textMuted} style={{ textAlign: 'right' }}>
+            Target {prettyDate(dare.due_date, 'd MMM yyyy')}
           </T>
         </View>
         {expanded ? (
@@ -125,13 +130,14 @@ function PartnerDareCard({
             <T variant="caption" color={colors.textMuted}>
               Assigned {timestamp(dare.created_at, timezone)}
             </T>
-            {dare.source_date ? (
+            {dare.source_date && dare.assignment_source !== 'partner_extra' ? (
               <T variant="caption" color={colors.textMuted}>
                 Incomplete day: {prettyDate(dare.source_date, 'd MMM yyyy')}
               </T>
             ) : null}
             <T variant="caption" color={colors.textMuted}>
-              Deadline: end of {prettyDate(dare.due_date, 'd MMM yyyy')} in your partner’s time zone
+              Target date: {prettyDate(dare.due_date, 'd MMM yyyy')} in your partner’s time zone.
+              The dare stays pending until completed.
             </T>
             {dare.status === 'done' && dare.completed_at ? (
               <T variant="caption" color={colors.success}>
@@ -145,10 +151,25 @@ function PartnerDareCard({
   );
 }
 
-export function PartnerDares({ cards = [], active = true }: { cards?: PenaltyCard[]; active?: boolean }) {
+export function PartnerDares({
+  cards = [],
+  cardsLoading = false,
+  cardsError = false,
+  retryCards,
+  active = true,
+}: {
+  cards?: PenaltyCard[];
+  cardsLoading?: boolean;
+  cardsError?: boolean;
+  retryCards: () => void;
+  active?: boolean;
+}) {
   const viewerId = useUserId();
   const partner = usePartnerState({ active, includeSummaries: false });
   const [filter, setFilter] = useState<PartnerDareFilter>('pending');
+  const [extraOpen, setExtraOpen] = useState(false);
+  const [selectedCard, setSelectedCard] = useState<string | null>(null);
+  const action = useAction();
   const [now, setNow] = useState(() => new Date());
   useFocusEffect(
     useCallback(() => {
@@ -200,8 +221,19 @@ export function PartnerDares({ cards = [], active = true }: { cards?: PenaltyCar
     ['Allocated', counts.all, colors.primaryLight],
     ['Pending', counts.pending, colors.warning],
     ['Completed', counts.done, colors.success],
-    ['Expired', counts.expired, colors.danger],
   ] as const;
+  const extraCards = cards.filter(
+    (card) =>
+      (card.is_system ||
+        (card.shared_with_partner &&
+          (card.created_by === viewerId || card.created_by === partner.partnerId))) &&
+      !dares.some(
+        (dare) =>
+          dare.status === 'pending' &&
+          (dare.card_id === card.id ||
+            dare.title.trim().toLowerCase() === card.title.trim().toLowerCase()),
+      ),
+  );
   return (
     <View style={{ gap: 14 }}>
       <Card>
@@ -210,7 +242,7 @@ export function PartnerDares({ cards = [], active = true }: { cards?: PenaltyCar
           <View style={{ flex: 1, gap: 3 }}>
             <T variant="h2">{profile.display_name}</T>
             <T variant="caption" color={colors.textMuted}>
-              Partner’s assigned dares · read only
+              Partner’s assigned dares
             </T>
           </View>
         </View>
@@ -236,6 +268,54 @@ export function PartnerDares({ cards = [], active = true }: { cards?: PenaltyCar
           ))}
         </View>
       </Card>
+      <Button label="Give an extra dare" onPress={() => setExtraOpen(true)} />
+      <Sheet
+        title="Give an extra dare"
+        visible={extraOpen}
+        onClose={() => {
+          setExtraOpen(false);
+          setSelectedCard(null);
+        }}
+      >
+        <T color={colors.textMuted}>
+          Choose a shared dare. Your partner can have any number of pending dares, and each stays
+          pending until completed.
+        </T>
+        {cardsLoading ? <Loading label="Loading shared dares..." /> : null}
+        {cardsError ? (
+          <ErrorState message="Could not load shared dares." retry={retryCards} />
+        ) : null}
+        {!cardsLoading && !cardsError
+          ? extraCards.map((card) => (
+              <Button
+                key={card.id}
+                label={card.title}
+                variant={selectedCard === card.id ? 'primary' : 'secondary'}
+                onPress={() => setSelectedCard(card.id)}
+              />
+            ))
+          : null}
+        {!cardsLoading && !cardsError && !extraCards.length ? (
+          <T color={colors.textMuted}>
+            All available dares are already pending. Add a new shared dare in the Card Pool, or wait
+            until one is completed.
+          </T>
+        ) : null}
+        {selectedCard ? (
+          <Button
+            label="Confirm extra dare"
+            loading={action.busy}
+            onPress={() => {
+              void action.run(async () => {
+                await giveExtraPartnerDare(selectedCard);
+                await queryClient.invalidateQueries({ queryKey: keys.partner(viewerId) });
+                setExtraOpen(false);
+                setSelectedCard(null);
+              }, 'Extra dare sent to your partner.');
+            }}
+          />
+        ) : null}
+      </Sheet>
       {waiting.length ? (
         <Card>
           <T variant="h2">Awaiting dare assignment</T>
@@ -265,7 +345,7 @@ export function PartnerDares({ cards = [], active = true }: { cards?: PenaltyCar
         </Card>
       ) : null}
       <View style={layout.wrap}>
-        {(['pending', 'done', 'expired', 'all'] as const).map((value) => (
+        {(['pending', 'done', 'all'] as const).map((value) => (
           <Button
             key={value}
             label={`${filterLabels[value]} (${counts[value]})`}
@@ -294,9 +374,7 @@ export function PartnerDares({ cards = [], active = true }: { cards?: PenaltyCar
               ? 'Your partner has no pending dares.'
               : filter === 'done'
                 ? 'No completed dares yet.'
-                : filter === 'expired'
-                  ? 'No expired dares.'
-                  : 'Your partner is all caught up!'
+                : 'Your partner is all caught up!'
           }
         />
       )}

@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useIsFocused } from 'expo-router';
 import { View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { useCards, usePenalties } from '../../src/hooks/useData';
+import { useCards, useDareReasonSummaries, usePenalties } from '../../src/hooks/useData';
 import { useProfile } from '../../src/hooks/useProfile';
 import { useUserId } from '../../src/hooks/useSession';
 import { useAction } from '../../src/hooks/useAction';
@@ -17,6 +17,7 @@ import {
   hideSystemCard,
 } from '../../src/api/penalties';
 import { keys, queryClient } from '../../src/lib/query';
+import { prettyDate } from '../../src/lib/dates';
 import { colors } from '../../src/theme/tokens';
 import {
   Screen,
@@ -31,6 +32,7 @@ import {
 } from '../../src/components/ui';
 import { Button } from '../../src/components/Button';
 import { DareCard } from '../../src/components/DareCard';
+import { DareReason } from '../../src/components/DareReason';
 import { PartnerDares } from '../../src/components/PartnerDares';
 import { CharacterSticker } from '../../src/components/CharacterSticker';
 import { hasCharacterAvatar } from '../../src/avatars/catalog';
@@ -68,6 +70,28 @@ export default function Dares() {
     action = useAction(),
     rotation = useSharedValue(-90);
   const deletingCard = cards.data?.find((card) => card.id === deleting);
+  const reasonDates = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...(penalties.data ?? [])
+            .filter((dare) => dare.assignment_source !== 'partner_extra')
+            .map((dare) => dare.source_date),
+          ...(v2.windows.data ?? []).map((window) => window.source_date),
+          ...(v2.proposals.data ?? []).map((proposal) => proposal.source_date),
+        ]),
+      ].sort(),
+    [penalties.data, v2.windows.data, v2.proposals.data],
+  );
+  const reasonSummaries = useDareReasonSummaries(
+    reasonDates,
+    focused && (tab === 'pending' || tab === 'done'),
+  );
+  const reasonByDate = new Map(
+    (reasonSummaries.data ?? []).map((summary) => [summary.summary_date, summary]),
+  );
+  const reasonLoading = reasonDates.length > 0 && reasonSummaries.isPending;
+  const reasonFailed = !!reasonSummaries.error;
   const flipStyle = useAnimatedStyle(() => ({
     transform: [{ perspective: 800 }, { rotateY: `${rotation.value}deg` }],
   }));
@@ -188,9 +212,16 @@ export default function Dares() {
                     <T color={colors.textMuted}>{proposal.description}</T>
                   ) : null}
                   <T variant="caption" color={colors.textMuted}>
-                    For your incomplete day on {proposal.source_date}. You can decline and the
-                    normal assignment window will continue.
+                    For your incomplete day on {prettyDate(proposal.source_date, 'd MMM yyyy')}. You
+                    can decline and the normal assignment window will continue.
                   </T>
+                  <DareReason
+                    label="WHY IT WAS PROPOSED"
+                    sourceDate={proposal.source_date}
+                    summary={reasonByDate.get(proposal.source_date)}
+                    loading={reasonLoading}
+                    failed={reasonFailed}
+                  />
                   <Button
                     label="Accept dare"
                     loading={action.busy}
@@ -224,12 +255,21 @@ export default function Dares() {
               ?.filter((w) => w.status === 'awaiting_partner_assignment')
               .map((window) => (
                 <Card key={window.source_date}>
-                  <T variant="h2">Dare pending for {window.source_date}</T>
+                  <T variant="h2">
+                    Dare pending for {prettyDate(window.source_date, 'd MMM yyyy')}
+                  </T>
                   <T color={colors.textMuted}>
                     Your partner may choose one until{' '}
                     {new Date(window.assignment_deadline).toLocaleString()}. The system will choose
                     after that.
                   </T>
+                  <DareReason
+                    label="WHY A DARE IS PENDING"
+                    sourceDate={window.source_date}
+                    summary={reasonByDate.get(window.source_date)}
+                    loading={reasonLoading}
+                    failed={reasonFailed}
+                  />
                 </Card>
               ))
           : null}
@@ -246,8 +286,22 @@ export default function Dares() {
             ))}
           </View>
         ) : null}
+        {tab === 'done' ? (
+          <T variant="caption" color={colors.textMuted}>
+            Completed dares are permanently deleted after 10 days. Daily cleanup can take up to
+            another day.
+          </T>
+        ) : null}
         {tab === 'partner' ? (
-          <PartnerDares cards={cards.data} active={focused} />
+          <PartnerDares
+            cards={cards.data}
+            cardsLoading={cards.isPending}
+            cardsError={!!cards.error}
+            retryCards={() => {
+              void cards.refetch();
+            }}
+            active={focused}
+          />
         ) : tab !== 'pool' ? (
           penalties.isPending ? (
             <Loading />
@@ -271,6 +325,9 @@ export default function Dares() {
                       : null
                   }
                   showPartnerAttribution={profile.data?.partner_space_enabled ?? false}
+                  reasonSummary={reasonByDate.get(p.source_date)}
+                  reasonLoading={reasonLoading}
+                  reasonFailed={reasonFailed}
                   complete={() => {
                     void action.run(async () => {
                       await completePenalty(p.id, id);
@@ -470,6 +527,14 @@ export default function Dares() {
               <T color={colors.textMuted} style={{ textAlign: 'center' }}>
                 {reveal.description}
               </T>
+              {reveal.assignment_source !== 'partner_extra' ? (
+                <DareReason
+                  sourceDate={reveal.source_date}
+                  summary={reasonByDate.get(reveal.source_date)}
+                  loading={reasonLoading}
+                  failed={reasonFailed}
+                />
+              ) : null}
               <Button label="Challenge accepted" onPress={closeReveal} />
             </Card>
           </Animated.View>

@@ -1,0 +1,13 @@
+# Completed dare retention
+
+**Production status (29 December 2026):** Migration `20261229060728_completed_dare_retention` is applied. Before it, the project had 3 pending and 13 completed assigned dares; 2 completed dares were older than ten days, and none lacked a completion timestamp. The migration itself changed no rows. One bounded catch-up call removed those 2 eligible rows. Postflight found 3 pending, 11 completed, and no currently eligible rows; 39 daily summaries and 2 performance rewards were unchanged. The retention job remains active on its original daily schedule. The Supabase issues check found no critical issues. No platform logs were queried.
+
+Migration 017 adds automatic hard deletion of assigned dares whose status is `done` and whose `completed_at` is more than ten days old. It includes dares completed before the migration. Pending dares stay pending regardless of their target date. Dare cards, daily summaries, scoring, rewards, and assignment windows are untouched.
+
+The existing `dayduel-free-plan-retention` Cron job runs daily at 03:17 UTC. Migration 017 makes that job call a private cleanup function that deletes at most 100 eligible dares per run, oldest first. This avoids a large one-time delete and gives a small backlog time to clear. A dare may remain visible for up to about one extra day after reaching ten days. There is no client-side deletion timer or offline queue.
+
+Future completions are stamped with database time by a trigger. Older app versions may still send a device timestamp, but the trigger replaces it. Existing completed rows keep their recorded timestamps. A completed row with no `completed_at` is retained because its age cannot be established safely.
+
+The app keeps manual owner-only hard deletion. Auto deletion uses the same table deletion and RLS remains the account/partner read boundary. Removed assigned dares disappear from both owners' and partners' lists, including their counts; completed dare text is not copied into another retention table. Historical daily summaries and rewards remain authoritative and unchanged.
+
+Before applying 017, verify migrations 001–016, the active daily Cron job, and counts for pending, completed, completed with missing timestamps, and already eligible dares. Apply the reviewed migration in order, then verify its index, trigger, function grants, Cron command, and unchanged row counts. Run one bounded cleanup to process the existing eligible rows, then verify pending rows and other historical records remain. Local PGlite tests exercise the 100-row limit, timestamp protection, non-eligible rows, and private cleanup access.
